@@ -1,0 +1,248 @@
+<!DOCTYPE html><html lang="en" dir="ltr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ABOUT — ALIMODES</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="d37dab44374f24b3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#166534',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#9A3412',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFEDD5',
+        'on-warning-container': '#7C2D12',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'info-container': '#DBEAFE',
+        'on-info-container': '#1E3A8A',
+        'light-primary': '#000000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1C1B1B',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#5F5E5E',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E5E2E1',
+        'light-on-secondary-container': '#1C1B1B',
+        'light-tertiary': '#000000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#1D1B1A',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F8',
+        'light-on-background': '#1C1B1B',
+        'light-surface': '#FDF8F8',
+        'light-surface-dim': '#DDD9D8',
+        'light-surface-bright': '#FDF8F8',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F2',
+        'light-surface-container': '#F1EDEC',
+        'light-surface-container-high': '#EBE7E6',
+        'light-surface-container-highest': '#E5E2E1',
+        'light-on-surface': '#1C1B1B',
+        'light-surface-variant': '#E0E3E3',
+        'light-on-surface-variant': '#444748',
+        'light-outline': '#747878',
+        'light-outline-variant': '#C4C7C7',
+        'light-inverse-surface': '#313030',
+        'light-inverse-on-surface': '#F4F0EF',
+        'light-inverse-primary': '#C8C6C5',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#C8C6C5',
+        'dark-on-primary': '#313030',
+        'dark-primary-container': '#111111',
+        'dark-on-primary-container': '#E5E2E1',
+        'dark-secondary': '#C9C6C5',
+        'dark-on-secondary': '#313030',
+        'dark-secondary-container': '#484646',
+        'dark-on-secondary-container': '#E5E2E1',
+        'dark-tertiary': '#CAC6C3',
+        'dark-on-tertiary': '#32302F',
+        'dark-tertiary-container': '#121110',
+        'dark-on-tertiary-container': '#E5E2E1',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141313',
+        'dark-on-background': '#E5E2E1',
+        'dark-surface': '#141313',
+        'dark-surface-dim': '#141313',
+        'dark-surface-bright': '#3A3939',
+        'dark-surface-container-lowest': '#0E0E0E',
+        'dark-surface-container-low': '#1C1B1B',
+        'dark-surface-container': '#201F1F',
+        'dark-surface-container-high': '#2B2A2A',
+        'dark-surface-container-highest': '#353434',
+        'dark-on-surface': '#E5E2E1',
+        'dark-surface-variant': '#444748',
+        'dark-on-surface-variant': '#C4C7C7',
+        'dark-outline': '#8E9192',
+        'dark-outline-variant': '#444748',
+        'dark-inverse-surface': '#E5E2E1',
+        'dark-inverse-on-surface': '#313030',
+        'dark-inverse-primary': '#5F5E5E',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Vazirmatn"', 'sans-serif'],
+        'headline': ['"Vazirmatn"', 'sans-serif'],
+        'title': ['"Vazirmatn"', 'sans-serif'],
+        'body': ['"Vazirmatn"', 'sans-serif'],
+        'label': ['"Vazirmatn"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '0px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Vazirmatn:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-dark-surface-container-lowest text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Top Site Header -->
+    <header class="sticky top-0 z-30 bg-dark-surface-container-lowest/95 border-b border-dark-outline-variant/40 px-gutter-lg py-gutter-md">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-gutter-md">
+        <a href="../site-home/SiteHome.html" class="flex items-center gap-gutter-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCL4Q4HL6mG5tnHwoaSveLRsIXu_Pe9RyqHa_iiffybYXdhMPEwc9hWCgvFXH6Qw7UeqmjU4NrdQ1zbdj6t0mKTnmxjR2QWJsqmSqxcbEIoHNJ1WSw8yv0ZkWqn9-5oih2Hb7kND9EoGya3iCNPB-q9UA13d3YPwFOeNLKB3ADwQGSeSyZaK8RbIovdbtZJ74hRmWv4K36unud60GSkgDJhftwdEF3yeXYZOC83Anl-DzVnrfQsZjvvwY0" alt="ALIMODES Logo" class="w-7 h-7 rounded-sm object-cover border border-dark-outline-variant" data-stitch-original-src="b5445f7753bdc86d===../../uploads/loogo-bd02e2.jpg">
+          <span class="font-headline text-title-md tracking-widest uppercase text-dark-on-surface" data-design-text-token="title-md">ALIMODES</span>
+        </a>
+        <nav aria-label="Primary Navigation" class="flex items-center gap-gutter-lg">
+          <a href="../site-home/SiteHome.html" class="font-mono text-mono-sm uppercase tracking-wider text-dark-on-surface-variant hover:text-dark-on-surface transition-colors" data-design-text-token="mono-sm">HOME</a>
+          <a href="../site-work/SiteWork.html" class="font-mono text-mono-sm uppercase tracking-wider text-dark-on-surface-variant hover:text-dark-on-surface transition-colors" data-design-text-token="mono-sm">WORK</a>
+          <a href="../site-about/SiteAbout.html" aria-current="page" class="font-mono text-mono-sm uppercase tracking-wider text-dark-on-surface underline underline-offset-4" data-design-text-token="mono-sm">ABOUT</a>
+          <a href="../site-services/SiteServices.html" class="font-mono text-mono-sm uppercase tracking-wider text-dark-on-surface-variant hover:text-dark-on-surface transition-colors" data-design-text-token="mono-sm">SERVICES</a>
+          <a href="../site-contact/SiteContact.html" class="font-mono text-mono-sm uppercase tracking-wider text-dark-on-surface-variant hover:text-dark-on-surface transition-colors" data-design-text-token="mono-sm">CONTACT</a>
+          <a href="../admin-dashboard/AdminDashboard.html" class="hidden sm:inline-flex items-center px-gutter-sm py-1 rounded-full border border-dark-outline-variant font-mono text-mono-sm uppercase text-dark-on-surface-variant hover:text-dark-on-surface hover:border-dark-on-surface transition-colors" data-design-text-token="mono-sm">ADMIN</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="flex-1 px-gutter-lg py-section max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-xl">
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start border-b border-dark-outline-variant/40 pb-section">
+        <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+          <span class="font-mono text-mono-sm uppercase tracking-[0.2em] text-dark-on-surface-variant" data-design-text-token="mono-sm">ABOUT STUDIO</span>
+          <h1 class="font-display text-display-lg uppercase tracking-tight text-dark-on-surface text-balance" data-design-text-token="display-lg">
+            CRAFTING INTERACTIVE WEB ARCHITECTURE.
+          </h1>
+          <p class="font-body text-body-lg text-dark-on-surface-variant text-pretty" data-design-text-token="body-lg">
+            ALIMODES is an independent creative development practice led by Ali Shojaei, focused on 3D web experiences, WebGL motion systems, and high-craft digital storefronts.
+          </p>
+        </div>
+        <div class="lg:col-span-5 rounded-lg overflow-hidden border border-dark-outline-variant/40 bg-dark-surface-container-low">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAzRfd-Lzln85fcQMuVfL8OSnu3wOUVQ4NN-ZLCiiNuVIwqoNfZbeh5awkv3fz8iuke60OBtDal2LHK195btDG2FYSQe9CHtWbhkwXlCyvdZQzLg2guEbhYUKeDWkBKlEH5zONgkpmThVk9URzgQSXUwyIYDegvv0rQ8x1pptupHp6BPQJeARbnqj7QhvlzxW64t4HTPkD2FEqKrtEu74NGUaWDIdJ21NycEvKsmW4PtKgTsJAE-MMZLnsh9IHV5bZ5" alt="ALIMODES Studio Showcase" class="w-full aspect-[16/10] object-cover" data-stitch-original-src="6ee10f0af21af488===../../images/template_portfolio_dark.jpg">
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
+        <article class="border border-dark-outline-variant/40 rounded-lg p-gutter-lg bg-dark-surface-container-low flex flex-col gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">01 / PHILOSOPHY</span>
+          <h2 class="font-title text-title-lg text-dark-on-surface" data-design-text-token="title-lg">Motion With Restraint</h2>
+          <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Every transition and 3D shader serves narrative clarity and tactile responsiveness—never noise.</p>
+        </article>
+        <article class="border border-dark-outline-variant/40 rounded-lg p-gutter-lg bg-dark-surface-container-low flex flex-col gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">02 / STACK</span>
+          <h2 class="font-title text-title-lg text-dark-on-surface" data-design-text-token="title-lg">WebGL, Three.js &amp; Next.js</h2>
+          <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Built for 60fps performance across desktop and mobile with clean semantic markup and modern edge delivery.</p>
+        </article>
+        <article class="border border-dark-outline-variant/40 rounded-lg p-gutter-lg bg-dark-surface-container-low flex flex-col gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">03 / DELIVERY</span>
+          <h2 class="font-title text-title-lg text-dark-on-surface" data-design-text-token="title-lg">Templates &amp; Custom Builds</h2>
+          <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Available both as production-ready website templates and bespoke studio engagements.</p>
+        </article>
+      </section>
+    </main>
+
+    <!-- Editorial Footer -->
+    <footer class="border-t border-dark-outline-variant/40 px-gutter-lg py-section">
+      <div class="max-w-[1440px] mx-auto flex flex-col gap-gutter-xl">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-sm">
+            <span class="font-mono text-mono-sm uppercase tracking-[0.2em] text-dark-on-surface-variant" data-design-text-token="mono-sm">LET&#39;S BUILD SOMETHING</span>
+            <a href="mailto:alishojaei898@gmail.com" class="font-display text-headline-lg sm:text-display-lg uppercase tracking-tight text-dark-on-surface hover:text-dark-on-surface-variant transition-colors break-all" data-design-text-token="headline-lg">ALISHOJAEI898@GMAIL.COM</a>
+          </div>
+          <nav aria-label="Footer Navigation" class="flex flex-wrap items-center gap-gutter-lg">
+            <a href="../site-home/SiteHome.html" class="font-mono text-mono-sm uppercase text-dark-on-surface-variant hover:text-dark-on-surface" data-design-text-token="mono-sm">HOME</a>
+            <a href="../site-work/SiteWork.html" class="font-mono text-mono-sm uppercase text-dark-on-surface-variant hover:text-dark-on-surface" data-design-text-token="mono-sm">WORK</a>
+            <a href="../site-about/SiteAbout.html" class="font-mono text-mono-sm uppercase text-dark-on-surface-variant hover:text-dark-on-surface" data-design-text-token="mono-sm">ABOUT</a>
+            <a href="../site-services/SiteServices.html" class="font-mono text-mono-sm uppercase text-dark-on-surface-variant hover:text-dark-on-surface" data-design-text-token="mono-sm">SERVICES</a>
+            <a href="../site-contact/SiteContact.html" class="font-mono text-mono-sm uppercase text-dark-on-surface-variant hover:text-dark-on-surface" data-design-text-token="mono-sm">CONTACT</a>
+          </nav>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-lg border-t border-dark-outline-variant/40 font-mono text-mono-sm text-dark-on-surface-variant">
+          <span data-design-text-token="mono-sm">© 2026 ALIMODES</span>
+          <span data-design-text-token="mono-sm">3D · WEBGL · MOTION</span>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+
+</body></html>

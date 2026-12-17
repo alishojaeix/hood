@@ -1,0 +1,8 @@
+{
+  "name": "ALIMODES",
+  "description": "ALIMODES — Creative Developer Portfolio, Digital Storefront & Persian RTL Admin Console",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

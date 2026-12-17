@@ -1,0 +1,415 @@
+<!DOCTYPE html><html lang="fa" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مدیریت محتوای سایت — ALIMODES Admin</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="d37dab44374f24b3===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#166534',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#9A3412',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFEDD5',
+        'on-warning-container': '#7C2D12',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'info-container': '#DBEAFE',
+        'on-info-container': '#1E3A8A',
+        'light-primary': '#000000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1C1B1B',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#5F5E5E',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E5E2E1',
+        'light-on-secondary-container': '#1C1B1B',
+        'light-tertiary': '#000000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#1D1B1A',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F8',
+        'light-on-background': '#1C1B1B',
+        'light-surface': '#FDF8F8',
+        'light-surface-dim': '#DDD9D8',
+        'light-surface-bright': '#FDF8F8',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F2',
+        'light-surface-container': '#F1EDEC',
+        'light-surface-container-high': '#EBE7E6',
+        'light-surface-container-highest': '#E5E2E1',
+        'light-on-surface': '#1C1B1B',
+        'light-surface-variant': '#E0E3E3',
+        'light-on-surface-variant': '#444748',
+        'light-outline': '#747878',
+        'light-outline-variant': '#C4C7C7',
+        'light-inverse-surface': '#313030',
+        'light-inverse-on-surface': '#F4F0EF',
+        'light-inverse-primary': '#C8C6C5',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#C8C6C5',
+        'dark-on-primary': '#313030',
+        'dark-primary-container': '#111111',
+        'dark-on-primary-container': '#E5E2E1',
+        'dark-secondary': '#C9C6C5',
+        'dark-on-secondary': '#313030',
+        'dark-secondary-container': '#484646',
+        'dark-on-secondary-container': '#E5E2E1',
+        'dark-tertiary': '#CAC6C3',
+        'dark-on-tertiary': '#32302F',
+        'dark-tertiary-container': '#121110',
+        'dark-on-tertiary-container': '#E5E2E1',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141313',
+        'dark-on-background': '#E5E2E1',
+        'dark-surface': '#141313',
+        'dark-surface-dim': '#141313',
+        'dark-surface-bright': '#3A3939',
+        'dark-surface-container-lowest': '#0E0E0E',
+        'dark-surface-container-low': '#1C1B1B',
+        'dark-surface-container': '#201F1F',
+        'dark-surface-container-high': '#2B2A2A',
+        'dark-surface-container-highest': '#353434',
+        'dark-on-surface': '#E5E2E1',
+        'dark-surface-variant': '#444748',
+        'dark-on-surface-variant': '#C4C7C7',
+        'dark-outline': '#8E9192',
+        'dark-outline-variant': '#444748',
+        'dark-inverse-surface': '#E5E2E1',
+        'dark-inverse-on-surface': '#313030',
+        'dark-inverse-primary': '#5F5E5E',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Vazirmatn"', 'sans-serif'],
+        'headline': ['"Vazirmatn"', 'sans-serif'],
+        'title': ['"Vazirmatn"', 'sans-serif'],
+        'body': ['"Vazirmatn"', 'sans-serif'],
+        'label': ['"Vazirmatn"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '0px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Vazirmatn:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <div id="drawer-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-light-scrim/40 z-40 hidden lg:hidden"></div>
+
+    <!-- Persistent RTL Sidebar -->
+    <aside id="admin-sidebar" class="max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-50 max-lg:translate-x-full w-64 shrink-0 bg-light-surface-container-lowest border-l border-light-outline-variant flex flex-col justify-between min-h-screen lg:static lg:translate-x-0 max-lg:transition-transform duration-surface-enter">
+      <div class="flex flex-col gap-gutter-lg p-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs">
+          <div class="flex items-center gap-gutter-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCL4Q4HL6mG5tnHwoaSveLRsIXu_Pe9RyqHa_iiffybYXdhMPEwc9hWCgvFXH6Qw7UeqmjU4NrdQ1zbdj6t0mKTnmxjR2QWJsqmSqxcbEIoHNJ1WSw8yv0ZkWqn9-5oih2Hb7kND9EoGya3iCNPB-q9UA13d3YPwFOeNLKB3ADwQGSeSyZaK8RbIovdbtZJ74hRmWv4K36unud60GSkgDJhftwdEF3yeXYZOC83Anl-DzVnrfQsZjvvwY0" alt="لوگوی ALIMODES" class="w-9 h-9 rounded-md object-cover border border-light-outline-variant" data-stitch-original-src="b5445f7753bdc86d===../../uploads/loogo-bd02e2.jpg">
+            <div class="flex flex-col">
+              <span class="font-headline text-title-md text-light-on-surface tracking-tight" data-design-text-token="title-md">ALIMODES</span>
+              <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">پنل مدیریت</span>
+            </div>
+          </div>
+          <button type="button" onclick="toggleSidebar(false)" aria-label="بستن منو" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <nav aria-label="منوی اصلی مدیریت" class="flex flex-col gap-gutter-xs">
+          <a href="../admin-dashboard/AdminDashboard.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">داشبورد</span>
+          </a>
+          <a href="../admin-products/AdminProducts.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg">محصولات</span>
+          </a>
+          <a href="../admin-categories/AdminCategories.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">category</span>
+            <span data-design-text-token="label-lg">دسته‌بندی‌ها</span>
+          </a>
+          <a href="../admin-orders/AdminOrders.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">shopping_bag</span>
+              <span data-design-text-token="label-lg">سفارش‌ها</span>
+            </span>
+            <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-label text-label-md tabular-nums" data-design-text-token="label-md">۱۲</span>
+          </a>
+          <a href="../admin-customers/AdminCustomers.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">group</span>
+            <span data-design-text-token="label-lg">مشتریان</span>
+          </a>
+          <a href="../admin-discounts/AdminDiscounts.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">confirmation_number</span>
+            <span data-design-text-token="label-lg">کدهای تخفیف</span>
+          </a>
+          <a href="../admin-cms/AdminCMS.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">web</span>
+            <span data-design-text-token="label-lg">محتوای سایت</span>
+          </a>
+          <a href="../admin-payment-settings/AdminPaymentSettings.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">credit_card</span>
+            <span data-design-text-token="label-lg">تنظیمات پرداخت</span>
+          </a>
+          <a href="../admin-settings/AdminSettings.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg">تنظیمات</span>
+          </a>
+          <a href="../admin-settings/AdminSettings.html#seo" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">search_insights</span>
+            <span data-design-text-token="label-lg">SEO</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-gutter-xs p-gutter-md border-t border-light-outline-variant">
+        <a href="https://alimodes.vercel.app" target="_blank" rel="noopener" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded-md text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change font-label text-label-lg">
+          <span class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">storefront</span>
+            <span data-design-text-token="label-lg">مشاهده فروشگاه</span>
+          </span>
+          <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">open_in_new</span>
+        </a>
+        <a href="#logout" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-error hover:bg-light-error-container/40 transition-colors duration-state-change font-label text-label-lg">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-lg">خروج</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="toggleSidebar(true)" aria-label="باز کردن منو" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-md border border-light-outline-variant text-light-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+          </button>
+          <div class="flex flex-col">
+            <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">مدیریت محتوای سایت (CMS)</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">ویرایش محتوای صفحات فروشگاه بدون تغییر کد و بدون دستکاری Design System</p>
+          </div>
+        </div>
+        <button type="button" class="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg" data-design-text-token="label-lg">انتشار تغییرات در فروشگاه</button>
+      </header>
+
+      <main class="flex-1 p-gutter-lg max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg">
+        <!-- Section Switcher Tabs -->
+        <nav aria-label="بخش‌های قابل مدیریت" class="flex items-center gap-gutter-xs overflow-x-auto pb-1 border-b border-light-outline-variant">
+          <button type="button" onclick="showCmsTab(&#39;hero&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Hero</button>
+          <button type="button" onclick="showCmsTab(&#39;camp1&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Campaign اول</button>
+          <button type="button" onclick="showCmsTab(&#39;camp2&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Campaign دوم</button>
+          <button type="button" onclick="showCmsTab(&#39;featured&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">محصولات منتخب</button>
+          <button type="button" onclick="showCmsTab(&#39;about&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">درباره ما</button>
+          <button type="button" onclick="showCmsTab(&#39;contact&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">اطلاعات تماس</button>
+          <button type="button" onclick="showCmsTab(&#39;faq&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">FAQ</button>
+          <button type="button" onclick="showCmsTab(&#39;footer&#39;, this)" class="cms-tab px-gutter-md py-gutter-sm rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Footer</button>
+        </nav>
+
+        <!-- Hero Section Editor (Default Active) -->
+        <section id="tab-hero" class="cms-panel grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">تنظیمات بخش Hero صفحه اصلی</h2>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">عنوان Hero</span>
+              <input type="text" value="طراحی وب‌سایت و قالب‌های استاندارد با امضای ALIMODES" class="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">توضیح Hero</span>
+              <textarea rows="3" class="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md">تجربه‌ای مینیمال، سریع و الهام‌گرفته از طراحی اپل برای برندهایی که به جزئیات اهمیت می‌دهند.</textarea>
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">متن دکمه (CTA)</span>
+                <input type="text" value="مشاهده قالب‌ها" class="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md">
+              </label>
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">لینک CTA</span>
+                <input type="text" value="/work" dir="ltr" class="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md">
+              </label>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">تصویر پس‌زمینه Hero (تمام صفحه 100vh)</span>
+              <div class="flex items-center gap-gutter-md">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDMLZXZRbtJZ0_EAj7c6F5CnSxyh7SKWwhrvd23N3Qsx_OAKA3b6dcjf-4NvZXDmR7i57l09mIa_XyBwFYifZwbo-L9AujSWq9gCfjjmVuz2CnjkbAxpRhpI-RgD_Ct1EFmarwStRsvkt4sq0ER8wI8lvTWr6ysw3eBNdUwckLbYhgqa1xwJKwU7Iv90z2Mq3_hbyqATr71qc39RyEAnhJXHZRKTxdPULK2zp4SIzR8qpTQ_rcpDfs7XNGzqWavhJQc" alt="تصویر Hero" class="w-28 h-16 rounded-md object-cover border border-light-outline-variant" data-stitch-original-src="5e3c9390a8e77706===../../images/template_minimal_studio.jpg">
+                <button type="button" class="px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant font-label text-label-md" data-design-text-token="label-md">تغییر تصویر Hero</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Campaign 1 & 2 Quick Summary Cards -->
+          <div class="flex flex-col gap-gutter-lg">
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+              <header class="flex items-center justify-between">
+                <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Campaign اول</h2>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">فعال در صفحه اصلی</span>
+              </header>
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">عنوان کمپین</span>
+                <input type="text" value="نسخه جدید قالب استودیو پرو منتشر شد" class="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md">
+              </label>
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">متن کمپین</span>
+                <input type="text" value="با ۲۰٪ تخفیف ویژه راه‌اندازی تا پایان ماه" class="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md">
+              </label>
+              <div class="grid grid-cols-2 gap-gutter-sm">
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">محصول مرتبط</span>
+                  <select class="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md">
+                    <option selected>قالب فروشگاهی مینیمال آلیمُدز</option>
+                    <option>قالب فروشگاهی مونو</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">متن CTA</span>
+                  <input type="text" value="خرید با تخفیف" class="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md">
+                </label>
+              </div>
+            </article>
+
+            <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+              <header class="flex items-center justify-between">
+                <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Campaign دوم</h2>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">پیشنهاد ویژه</span>
+              </header>
+              <div class="flex items-center gap-gutter-md">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAzRfd-Lzln85fcQMuVfL8OSnu3wOUVQ4NN-ZLCiiNuVIwqoNfZbeh5awkv3fz8iuke60OBtDal2LHK195btDG2FYSQe9CHtWbhkwXlCyvdZQzLg2guEbhYUKeDWkBKlEH5zONgkpmThVk9URzgQSXUwyIYDegvv0rQ8x1pptupHp6BPQJeARbnqj7QhvlzxW64t4HTPkD2FEqKrtEu74NGUaWDIdJ21NycEvKsmW4PtKgTsJAE-MMZLnsh9IHV5bZ5" alt="تصویر کمپین دوم" class="w-24 h-16 rounded-md object-cover border border-light-outline-variant" data-stitch-original-src="6ee10f0af21af488===../../images/template_portfolio_dark.jpg">
+                <div class="flex-1 flex flex-col gap-gutter-xs">
+                  <input type="text" value="طراحی اختصاصی وب‌سایت برای کسب‌وکار شما" class="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-xs font-body text-body-md">
+                  <input type="text" value="سفارش در تلگرام (@Alishojaeix)" class="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-xs font-body text-body-sm">
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Other CMS Panels (Hidden by default, toggled cleanly via tabs) -->
+        <section id="tab-camp1" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">ویرایشگر کامل Campaign اول</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">عنوان، متن، تصویر بنر، محصول مرتبط و CTA را در اینجا به‌روزرسانی کنید.</p>
+        </section>
+        <section id="tab-camp2" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">ویرایشگر کامل Campaign دوم</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">تنظیمات بنر دوم صفحه اصلی و لینک محصول مرتبط.</p>
+        </section>
+        <section id="tab-featured" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">محصولات منتخب صفحه اصلی</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">انتخاب و ترتیب نمایش قالب‌های منتخب در صفحه اول فروشگاه.</p>
+        </section>
+        <section id="tab-about" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">متن صفحه درباره ما</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">معرفی استودیو ALIMODES، سابقه طراحی و استانداردهای کیفیت.</p>
+        </section>
+        <section id="tab-contact" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">اطلاعات تماس و پشتیبانی</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">تغییر این بخش اطلاعات تماس Footer و صفحه Contact را همزمان به‌روزرسانی می‌کند.</p>
+        </section>
+        <section id="tab-faq" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">سوالات متداول (FAQ)</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">افزودن، ویرایش و مرتب‌سازی پرسش و پاسخ‌های مشتریان.</p>
+        </section>
+        <section id="tab-footer" class="cms-panel bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg" hidden>
+          <h2 class="font-title text-title-lg mb-gutter-sm" data-design-text-token="title-lg">محتوای Footer</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">متن کپی‌رایت، لینک‌های سریع و شبکه‌های اجتماعی ALIMODES.</p>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function toggleSidebar(open) {
+      const sidebar = document.getElementById('admin-sidebar');
+      const backdrop = document.getElementById('drawer-backdrop');
+      if (open) {
+        sidebar.classList.remove('translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+    function showCmsTab(id, btn) {
+      document.querySelectorAll('.cms-panel').forEach(p => p.hidden = true);
+      document.getElementById('tab-' + id).hidden = false;
+      document.querySelectorAll('.cms-tab').forEach(t => {
+        t.classList.remove('bg-light-primary', 'text-light-on-primary');
+        t.classList.add('text-light-on-surface-variant');
+      });
+      btn.classList.add('bg-light-primary', 'text-light-on-primary');
+      btn.classList.remove('text-light-on-surface-variant');
+    }
+  </script>
+
+
+</body></html>
