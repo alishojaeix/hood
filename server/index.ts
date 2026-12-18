@@ -18,6 +18,7 @@ import paymentSettingsRoutes from './routes/paymentSettings';
 import storeSettingsRoutes from './routes/storeSettings';
 import inquiryRoutes from './routes/inquiries';
 import paymentRoutes from './routes/payments';
+import uploadRoutes from './routes/uploads';
 
 export function createApp(): Application {
   const app = express();
@@ -71,6 +72,9 @@ export function createApp(): Application {
     });
   });
 
+  // Static file serving for uploaded product images (public)
+  app.use('/uploads', express.static(config.uploadDir));
+
   // API routes
   app.use('/api/auth', authRoutes);
   app.use('/api/products', productRoutes);
@@ -83,6 +87,7 @@ export function createApp(): Application {
   app.use('/api/store-settings', storeSettingsRoutes);
   app.use('/api/inquiries', inquiryRoutes);
   app.use('/api/payments', paymentRoutes);
+  app.use('/api/uploads', uploadRoutes);
 
   // Error handlers
   app.use(notFoundHandler);
