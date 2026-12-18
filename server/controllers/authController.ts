@@ -62,6 +62,49 @@ export class AuthController {
   me = async (req: Request, res: Response): Promise<void> => {
     res.status(200).json({ user: (req as any).user });
   };
+
+  requestPasswordReset = async (req: Request, res: Response): Promise<void> => {
+    const { email } = req.body;
+
+    if (!email) {
+      res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Email is required' },
+      });
+      return;
+    }
+
+    try {
+      const result = await authService.requestPasswordReset(
+        email,
+        req.ip ?? null
+      );
+      res.status(200).json(result);
+    } catch (error: any) {
+      res.status(500).json({
+        error: { code: 'RESET_REQUEST_ERROR', message: error.message },
+      });
+    }
+  };
+
+  confirmPasswordReset = async (req: Request, res: Response): Promise<void> => {
+    const { token, password } = req.body;
+
+    if (!token || !password) {
+      res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Token and password are required' },
+      });
+      return;
+    }
+
+    try {
+      const result = await authService.confirmPasswordReset(token, password);
+      res.status(200).json(result);
+    } catch (error: any) {
+      res.status(400).json({
+        error: { code: 'RESET_CONFIRM_ERROR', message: error.message },
+      });
+    }
+  };
 }
 
 export const authController = new AuthController();

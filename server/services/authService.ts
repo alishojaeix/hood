@@ -3,6 +3,8 @@ import * as jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { UserRepository } from '../repositories/userRepository';
 import { UserRole } from '../types';
+import { passwordResetTokenRepository } from '../repositories/passwordResetTokenRepository';
+import { emailService } from '../services/emailService';
 
 const userRepository = new UserRepository();
 
@@ -79,6 +81,42 @@ export class AuthService {
 
     const { passwordHash: _, ...userWithoutHash } = user;
     return { user: userWithoutHash, tokens };
+  }
+
+  async requestPasswordReset(email: string, ipAddress: string | null) {
+    // Generic response: never reveal whether email exists
+    const user = await userRepository.findByEmail(email);
+    if (user) {
+      const reset = await passwordResetTokenRepository.create(
+        user.id,
+        ipAddress
+      );
+      const resetUrl = `${config.frontendUrl}/reset-password?token=${reset.token}`;
+      await emailService.sendPasswordReset(user.email, resetUrl);
+    }
+    // Always return success to prevent email enumeration
+    return { message: 'If an account exists, a reset link has been sent' };
+  }
+
+  async verifyPasswordResetToken(token: string) {
+    const reset = await passwordResetTokenRepository.findValid(token);
+    if (!reset) {
+      throw new Error('Invalid or expired reset token');
+    }
+    return { userId: reset.userId };
+  }
+
+  async confirmPasswordReset(token: string, newPassword: string) {
+    const reset = await passwordResetTokenRepository.findValid(token);
+    if (!reset) {
+      throw new Error('Invalid or expired reset token');
+    }
+
+    const passwordHash = await this.hashPassword(newPassword);
+    await userRepository.updatePassword(reset.userId, passwordHash);
+    await passwordResetTokenRepository.markUsed(reset.id);
+
+    return { message: 'Password has been reset successfully' };
   }
 }
 

@@ -44,4 +44,12 @@ export class UserRepository extends BaseRepository<User> {
     );
     return (result.rowCount ?? 0) > 0;
   }
+
+  async updatePassword(id: string, passwordHash: string): Promise<boolean> {
+    const result = await query(
+      'UPDATE users SET password_hash = $2 WHERE id = $1',
+      [id, passwordHash]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
 }
