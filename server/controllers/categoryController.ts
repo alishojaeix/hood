@@ -2,11 +2,12 @@ import { Request, Response } from 'express';
 import { query } from '../utils/db';
 import { authenticate, authorize } from '../middleware/auth';
 import { UserRole } from '../types';
+import { mapCategoryToApi } from '../utils/apiMappers';
 
 export class CategoryController {
   getAll = async (_req: Request, res: Response): Promise<void> => {
     const result = await query('SELECT * FROM categories ORDER BY display_order ASC, created_at DESC');
-    res.status(200).json({ data: result.rows });
+    res.status(200).json({ data: result.rows.map((c) => mapCategoryToApi(c)) });
   };
 
   getById = async (req: Request, res: Response): Promise<void> => {
@@ -15,7 +16,7 @@ export class CategoryController {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Category not found' } });
       return;
     }
-    res.status(200).json({ data: result.rows[0] });
+    res.status(200).json({ data: mapCategoryToApi(result.rows[0]) });
   };
 
   create = async (req: Request, res: Response): Promise<void> => {
@@ -26,7 +27,7 @@ export class CategoryController {
          VALUES ($1, $2, $3, $4, $5) RETURNING *`,
         [name, slug, imageUrl, displayOrder ?? 0, active ?? true]
       );
-      res.status(201).json({ data: result.rows[0] });
+      res.status(201).json({ data: mapCategoryToApi(result.rows[0]) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
     }
@@ -44,7 +45,7 @@ export class CategoryController {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Category not found' } });
         return;
       }
-      res.status(200).json({ data: result.rows[0] });
+      res.status(200).json({ data: mapCategoryToApi(result.rows[0]) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'UPDATE_ERROR', message: error.message } });
     }

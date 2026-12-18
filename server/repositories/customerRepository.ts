@@ -1,6 +1,7 @@
 import { BaseRepository } from './baseRepository';
 import { query } from '../utils/db';
 import { Customer } from '../types';
+import { toCamelCaseObject } from '../utils/caseMapper';
 
 export interface CustomerRow extends Customer {
   id: string;
@@ -16,7 +17,7 @@ export class CustomerRepository extends BaseRepository<CustomerRow> {
       'SELECT * FROM customers WHERE email = $1',
       [email]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async findByPhone(phone: string): Promise<CustomerRow | null> {
@@ -24,7 +25,7 @@ export class CustomerRepository extends BaseRepository<CustomerRow> {
       'SELECT * FROM customers WHERE phone = $1',
       [phone]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async searchAndPaginate(
@@ -55,7 +56,7 @@ export class CustomerRepository extends BaseRepository<CustomerRow> {
     );
 
     return {
-      data: dataResult.rows,
+      data: dataResult.rows.map((row) => toCamelCaseObject(row)),
       total: parseInt(countResult.rows[0].count, 10),
     };
   }

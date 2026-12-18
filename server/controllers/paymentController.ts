@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { query } from '../utils/db';
 import { authenticate, authorize } from '../middleware/auth';
 import { auditService } from '../services/auditService';
+import { mapOrderToApi, mapPaymentSettingsToApi } from '../utils/apiMappers';
 
 export class PaymentController {
   createPaymentRequest = async (req: Request, res: Response): Promise<void> => {

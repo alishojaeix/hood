@@ -1,11 +1,12 @@
 import { Request, Response } from 'express';
 import { query } from '../utils/db';
 import { authenticate, authorize } from '../middleware/auth';
+import { mapDiscountToApi } from '../utils/apiMappers';
 
 export class DiscountController {
   getAll = async (_req: Request, res: Response): Promise<void> => {
     const result = await query('SELECT * FROM discount_codes ORDER BY created_at DESC');
-    res.status(200).json({ data: result.rows });
+    res.status(200).json({ data: result.rows.map((d) => mapDiscountToApi(d)) });
   };
 
   getById = async (req: Request, res: Response): Promise<void> => {
@@ -14,7 +15,7 @@ export class DiscountController {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Discount not found' } });
       return;
     }
-    res.status(200).json({ data: result.rows[0] });
+    res.status(200).json({ data: mapDiscountToApi(result.rows[0]) });
   };
 
   create = async (req: Request, res: Response): Promise<void> => {
@@ -25,7 +26,7 @@ export class DiscountController {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
         [code, type, valueCents, minPurchaseCents, maxDiscountCents, startDate, endDate, usageLimit, applicableProduct, applicableCategory, status]
       );
-      res.status(201).json({ data: result.rows[0] });
+      res.status(201).json({ data: mapDiscountToApi(result.rows[0]) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
     }
@@ -43,7 +44,7 @@ export class DiscountController {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Discount not found' } });
         return;
       }
-      res.status(200).json({ data: result.rows[0] });
+      res.status(200).json({ data: mapDiscountToApi(result.rows[0]) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'UPDATE_ERROR', message: error.message } });
     }

@@ -3,6 +3,7 @@ import { orderRepository } from '../repositories/orderRepository';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { UserRole } from '../types';
 import { auditService } from '../services/auditService';
+import { mapOrderToApi } from '../utils/apiMappers';
 
 // Valid order status transitions
 const VALID_ORDER_TRANSITIONS: Record<string, string[]> = {
@@ -32,7 +33,13 @@ export class OrderController {
     const limitNum = limit ? parseInt(String(limit), 10) : 20;
 
     const result = await orderRepository.searchAndPaginate(filters, pageNum, limitNum);
-    res.status(200).json(result);
+    res.status(200).json({
+      data: result.data.map((o) => mapOrderToApi(o)),
+      total: result.total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(result.total / limitNum),
+    });
   };
 
   getById = async (req: Request, res: Response): Promise<void> => {
@@ -41,7 +48,7 @@ export class OrderController {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
       return;
     }
-    res.status(200).json({ data: order });
+    res.status(200).json({ data: mapOrderToApi(order) });
   };
 
   getByOrderNumber = async (req: Request, res: Response): Promise<void> => {
@@ -50,7 +57,7 @@ export class OrderController {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
       return;
     }
-    res.status(200).json({ data: order });
+    res.status(200).json({ data: mapOrderToApi(order) });
   };
 
   updateStatus = async (req: Request, res: Response): Promise<void> => {
@@ -112,7 +119,7 @@ export class OrderController {
         ipAddress: req.ip ?? null,
       });
 
-      res.status(200).json({ data: order });
+      res.status(200).json({ data: mapOrderToApi(order) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'UPDATE_ERROR', message: error.message } });
     }
@@ -126,7 +133,7 @@ export class OrderController {
       if (idempotencyKey) {
         const existing = await orderRepository.findByIdempotencyKey(idempotencyKey);
         if (existing) {
-          res.status(200).json({ data: existing });
+          res.status(200).json({ data: mapOrderToApi(existing) });
           return;
         }
       }
@@ -136,7 +143,7 @@ export class OrderController {
         idempotencyKey,
       });
 
-      res.status(201).json({ data: order });
+      res.status(201).json({ data: mapOrderToApi(order) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
     }

@@ -1,5 +1,6 @@
 import { PoolClient, QueryResult } from 'pg';
 import { query } from '../utils/db';
+import { toCamelCaseObject } from '../utils/caseMapper';
 
 export abstract class BaseRepository<T> {
   protected tableName: string;
@@ -14,14 +15,14 @@ export abstract class BaseRepository<T> {
       `SELECT * FROM ${this.tableName} WHERE ${this.idColumn} = $1`,
       [id]
     );
-    return result.rows[0] ?? null;
+    return (result.rows[0] ? toCamelCaseObject(result.rows[0]) : null);
   }
 
   async findAll(): Promise<T[]> {
     const result: QueryResult = await query(
       `SELECT * FROM ${this.tableName} ORDER BY ${this.idColumn}`
     );
-    return result.rows;
+    return result.rows.map((row) => toCamelCaseObject(row));
   }
 
   async create(data: Record<string, unknown>): Promise<T> {
@@ -34,7 +35,7 @@ export abstract class BaseRepository<T> {
       `INSERT INTO ${this.tableName} (${columnList}) VALUES (${placeholders}) RETURNING *`,
       values
     );
-    return result.rows[0];
+    return toCamelCaseObject(result.rows[0]);
   }
 
   async update(id: string, data: Record<string, unknown>): Promise<T | null> {
@@ -48,7 +49,7 @@ export abstract class BaseRepository<T> {
       `UPDATE ${this.tableName} SET ${setClause} WHERE ${this.idColumn} = $1 RETURNING *`,
       [id, ...values]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async delete(id: string): Promise<boolean> {

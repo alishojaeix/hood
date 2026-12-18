@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { query } from '../utils/db';
+import { mapInquiryToApi } from '../utils/apiMappers';
 
 export class InquiryController {
   create = async (req: Request, res: Response): Promise<void> => {
@@ -10,7 +11,7 @@ export class InquiryController {
          VALUES ($1, $2, $3, $4) RETURNING *`,
         [name, email, projectType, brief]
       );
-      res.status(201).json({ data: result.rows[0] });
+      res.status(201).json({ data: mapInquiryToApi(result.rows[0]) });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
     }
@@ -18,7 +19,7 @@ export class InquiryController {
 
   getAll = async (_req: Request, res: Response): Promise<void> => {
     const result = await query('SELECT * FROM inquiries ORDER BY created_at DESC');
-    res.status(200).json({ data: result.rows });
+    res.status(200).json({ data: result.rows.map((i) => mapInquiryToApi(i)) });
   };
 }
 

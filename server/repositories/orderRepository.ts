@@ -1,6 +1,7 @@
 import { BaseRepository } from './baseRepository';
 import { query } from '../utils/db';
 import { Order, OrderFilters } from '../types';
+import { toCamelCaseObject } from '../utils/caseMapper';
 
 export interface OrderRow extends Order {
   id: string;
@@ -16,7 +17,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
       'SELECT * FROM orders WHERE order_number = $1',
       [orderNumber]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async findByIdempotencyKey(idempotencyKey: string): Promise<OrderRow | null> {
@@ -24,7 +25,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
       'SELECT * FROM orders WHERE idempotency_key = $1',
       [idempotencyKey]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async searchAndPaginate(
@@ -67,7 +68,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
     );
 
     return {
-      data: dataResult.rows,
+      data: dataResult.rows.map((row) => toCamelCaseObject(row)),
       total: parseInt(countResult.rows[0].count, 10),
     };
   }

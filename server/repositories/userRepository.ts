@@ -1,6 +1,7 @@
 import { BaseRepository } from './baseRepository';
 import { query } from '../utils/db';
 import { User, UserRole } from '../types';
+import { toCamelCaseObject } from '../utils/caseMapper';
 
 export class UserRepository extends BaseRepository<User> {
   constructor() {
@@ -12,7 +13,7 @@ export class UserRepository extends BaseRepository<User> {
       'SELECT * FROM users WHERE email = $1',
       [email]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async create(userData: {
@@ -26,7 +27,7 @@ export class UserRepository extends BaseRepository<User> {
        RETURNING *`,
       [userData.email, userData.passwordHash, userData.role || 'editor']
     );
-    return result.rows[0];
+    return toCamelCaseObject(result.rows[0]);
   }
 
   async updateRole(id: string, role: UserRole): Promise<User | null> {
@@ -34,7 +35,7 @@ export class UserRepository extends BaseRepository<User> {
       'UPDATE users SET role = $2 WHERE id = $1 RETURNING *',
       [id, role]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async deactivate(id: string): Promise<boolean> {

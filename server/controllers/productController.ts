@@ -3,6 +3,7 @@ import { productRepository } from '../repositories/productRepository';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { UserRole } from '../types';
 import { auditService } from '../services/auditService';
+import { mapProductToApi } from '../utils/apiMappers';
 
 export class ProductController {
   getAll = async (req: Request, res: Response): Promise<void> => {
@@ -21,10 +22,17 @@ export class ProductController {
 
     if (filters.status === 'published' || !filters.status) {
       const result = await productRepository.findPublished(filters);
-      res.status(200).json({ data: result, total: result.length, page: pageNum, limit: limitNum, totalPages: Math.ceil(result.length / limitNum) });
+      const mapped = result.map((p) => mapProductToApi(p));
+      res.status(200).json({ data: mapped, total: mapped.length, page: pageNum, limit: limitNum, totalPages: Math.ceil(mapped.length / limitNum) });
     } else {
       const result = await productRepository.searchAndPaginate(filters, pageNum, limitNum);
-      res.status(200).json(result);
+      res.status(200).json({
+        data: result.data.map((p) => mapProductToApi(p)),
+        total: result.total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(result.total / limitNum),
+      });
     }
   };
 
@@ -34,7 +42,7 @@ export class ProductController {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
       return;
     }
-    res.status(200).json({ data: product });
+    res.status(200).json({ data: mapProductToApi(product) });
   };
 
   getBySlug = async (req: Request, res: Response): Promise<void> => {
@@ -43,13 +51,13 @@ export class ProductController {
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
       return;
     }
-    res.status(200).json({ data: product });
+    res.status(200).json({ data: mapProductToApi(product) });
   };
 
   create = async (req: Request, res: Response): Promise<void> => {
     try {
       const product = await productRepository.create(req.body);
-      res.status(201).json({ data: product });
+      res.status(201).json({ data: mapProductToApi(product) });
       await auditService.log({
         actorId: (req as any).user?.id ?? null,
         action: 'product.create',
@@ -71,7 +79,7 @@ export class ProductController {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
         return;
       }
-      res.status(200).json({ data: product });
+      res.status(200).json({ data: mapProductToApi(product) });
       await auditService.log({
         actorId: (req as any).user?.id ?? null,
         action: 'product.update',

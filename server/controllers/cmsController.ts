@@ -1,15 +1,15 @@
 import { Request, Response } from 'express';
 import { query } from '../utils/db';
 import { authenticate, authorize } from '../middleware/auth';
+import { mapCmsToApi } from '../utils/apiMappers';
 
 export class CmsController {
   getAll = async (_req: Request, res: Response): Promise<void> => {
     const result = await query('SELECT * FROM cms_content');
-    const cms: Record<string, string> = {};
-    for (const row of result.rows) {
-      cms[`${row.section}.${row.key}`] = row.value;
-    }
-    res.status(200).json({ data: cms });
+    res.status(200).json({ data: mapCmsToApi(result.rows.reduce((acc: Record<string, string>, row) => {
+      acc[`${row.section}.${row.key}`] = row.value;
+      return acc;
+    }, {})) });
   };
 
   getBySection = async (req: Request, res: Response): Promise<void> => {
@@ -18,7 +18,7 @@ export class CmsController {
     for (const row of result.rows) {
       cms[row.key] = row.value;
     }
-    res.status(200).json({ data: cms });
+    res.status(200).json({ data: mapCmsToApi(cms) });
   };
 
   update = async (req: Request, res: Response): Promise<void> => {

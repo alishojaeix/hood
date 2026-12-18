@@ -1,6 +1,7 @@
 import { BaseRepository } from './baseRepository';
 import { query } from '../utils/db';
 import { Product, ProductFilters } from '../types';
+import { toCamelCaseObject } from '../utils/caseMapper';
 
 export interface ProductRow extends Product {
   id: string;
@@ -16,7 +17,7 @@ export class ProductRepository extends BaseRepository<ProductRow> {
       'SELECT * FROM products WHERE slug = $1',
       [slug]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async findBySku(sku: string): Promise<ProductRow | null> {
@@ -24,7 +25,7 @@ export class ProductRepository extends BaseRepository<ProductRow> {
       'SELECT * FROM products WHERE sku = $1',
       [sku]
     );
-    return result.rows[0] ?? null;
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
   async findPublished(filters?: ProductFilters): Promise<ProductRow[]> {
@@ -67,7 +68,7 @@ export class ProductRepository extends BaseRepository<ProductRow> {
     sql += ` ORDER BY created_at DESC`;
 
     const result = await query(sql, params);
-    return result.rows;
+    return result.rows.map((row) => toCamelCaseObject(row));
   }
 
   async searchAndPaginate(
@@ -110,7 +111,7 @@ export class ProductRepository extends BaseRepository<ProductRow> {
     );
 
     return {
-      data: dataResult.rows,
+      data: dataResult.rows.map((row) => toCamelCaseObject(row)),
       total: parseInt(countResult.rows[0].count, 10),
     };
   }

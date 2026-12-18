@@ -7,6 +7,7 @@ export const pool = new Pool({
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
+  application_name: 'hood-backend',
 });
 
 pool.on('connect', () => {
@@ -59,4 +60,20 @@ export async function transaction<T>(
 
 export async function closePool(): Promise<void> {
   await pool.end();
+}
+
+/**
+ * Returns non-sensitive pool statistics for health-check and monitoring.
+ * Does not expose connection strings, credentials, or secrets.
+ */
+export function getPoolInfo(): {
+  totalCount: number;
+  idleCount: number;
+  waitingCount: number;
+} {
+  return {
+    totalCount: pool.totalCount,
+    idleCount: pool.idleCount,
+    waitingCount: pool.waitingCount,
+  };
 }

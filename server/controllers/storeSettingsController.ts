@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { query } from '../utils/db';
 import { authenticate, authorize } from '../middleware/auth';
+import { mapStoreSettingsToApi } from '../utils/apiMappers';
 
 export class StoreSettingsController {
   getAll = async (_req: Request, res: Response): Promise<void> => {
@@ -9,7 +10,7 @@ export class StoreSettingsController {
     for (const row of result.rows) {
       settings[row.key] = row.value;
     }
-    res.status(200).json({ data: settings });
+    res.status(200).json({ data: mapStoreSettingsToApi(settings) });
   };
 
   update = async (req: Request, res: Response): Promise<void> => {
