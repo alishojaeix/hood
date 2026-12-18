@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { productRepository } from '../repositories/productRepository';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { UserRole } from '../types';
+import { auditService } from '../services/auditService';
 
 export class ProductController {
   getAll = async (req: Request, res: Response): Promise<void> => {
@@ -49,6 +50,15 @@ export class ProductController {
     try {
       const product = await productRepository.create(req.body);
       res.status(201).json({ data: product });
+      await auditService.log({
+        actorId: (req as any).user?.id ?? null,
+        action: 'product.create',
+        entityType: 'product',
+        entityId: product.id,
+        oldValues: null,
+        newValues: { name: product.name, sku: product.sku },
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
     }
@@ -62,6 +72,15 @@ export class ProductController {
         return;
       }
       res.status(200).json({ data: product });
+      await auditService.log({
+        actorId: (req as any).user?.id ?? null,
+        action: 'product.update',
+        entityType: 'product',
+        entityId: req.params.id,
+        oldValues: null,
+        newValues: req.body,
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
       res.status(400).json({ error: { code: 'UPDATE_ERROR', message: error.message } });
     }
@@ -75,6 +94,15 @@ export class ProductController {
         return;
       }
       res.status(200).json({ message: 'Product deleted' });
+      await auditService.log({
+        actorId: (req as any).user?.id ?? null,
+        action: 'product.delete',
+        entityType: 'product',
+        entityId: req.params.id,
+        oldValues: null,
+        newValues: null,
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
       res.status(500).json({ error: { code: 'DELETE_ERROR', message: error.message } });
     }

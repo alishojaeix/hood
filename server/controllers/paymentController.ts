@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { query } from '../utils/db';
 import { authenticate, authorize } from '../middleware/auth';
+import { auditService } from '../services/auditService';
 
 export class PaymentController {
   createPaymentRequest = async (req: Request, res: Response): Promise<void> => {
@@ -96,8 +97,16 @@ export class PaymentController {
         res.status(200).json({
           data: { status: 'verified', orderId: payment.order_id, orderNumber: payment.order_number },
         });
+        await auditService.log({
+          actorId: (req as any).user?.id ?? null,
+          action: 'payment.verify',
+          entityType: 'payment',
+          entityId: payment.id,
+          oldValues: { status: 'pending' },
+          newValues: { status: 'paid', amount: payment.amount_cents },
+          ipAddress: req.ip ?? null,
+        });
       } catch {
-        await query('ROLLBACK');
         throw new Error('Transaction failed');
       }
     } catch (error: any) {
@@ -202,6 +211,15 @@ export class PaymentController {
       }
 
       res.status(200).json({ message: `Receipt ${verified ? 'approved' : 'rejected'}` });
+      await auditService.log({
+        actorId: (req as any).user?.id ?? null,
+        action: verified ? 'payment.receipt.approve' : 'payment.receipt.reject',
+        entityType: 'payment_receipt',
+        entityId: receiptId,
+        oldValues: { status: 'pending' },
+        newValues: { status: verified ? 'approved' : 'rejected' },
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
       res.status(500).json({ error: { code: 'VERIFY_ERROR', message: error.message } });
     }

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { authService } from '../services/authService';
 import { authRateLimiter } from '../middleware/rateLimiter';
 import { UserRole } from '../types';
+import { auditService } from '../services/auditService';
 
 export class AuthController {
   register = async (req: Request, res: Response): Promise<void> => {
@@ -22,6 +23,15 @@ export class AuthController {
         path: '/',
       });
       res.status(201).json({ user: result.user });
+      await auditService.log({
+        actorId: result.user.id,
+        action: 'user.register',
+        entityType: 'user',
+        entityId: result.user.id,
+        oldValues: null,
+        newValues: { email: result.user.email, role: result.user.role },
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
       res.status(400).json({
         error: { code: 'REGISTRATION_ERROR', message: error.message },
@@ -47,16 +57,44 @@ export class AuthController {
         path: '/',
       });
       res.status(200).json({ user: result.user });
+      await auditService.log({
+        actorId: result.user.id,
+        action: 'user.login',
+        entityType: 'user',
+        entityId: result.user.id,
+        oldValues: null,
+        newValues: { email: result.user.email },
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
+      await auditService.log({
+        actorId: null,
+        action: 'user.login.failed',
+        entityType: 'user',
+        entityId: null,
+        oldValues: null,
+        newValues: { email },
+        ipAddress: req.ip ?? null,
+      });
       res.status(401).json({
         error: { code: 'AUTH_ERROR', message: error.message },
       });
     }
   };
 
-  logout = async (_req: Request, res: Response): Promise<void> => {
+  logout = async (req: Request, res: Response): Promise<void> => {
+    const actorId = (req as any).user?.id ?? null;
     res.clearCookie('sessionToken', { path: '/' });
     res.status(200).json({ message: 'Logged out successfully' });
+    await auditService.log({
+      actorId,
+      action: 'user.logout',
+      entityType: 'user',
+      entityId: actorId,
+      oldValues: null,
+      newValues: null,
+      ipAddress: req.ip ?? null,
+    });
   };
 
   me = async (req: Request, res: Response): Promise<void> => {
@@ -99,6 +137,15 @@ export class AuthController {
     try {
       const result = await authService.confirmPasswordReset(token, password);
       res.status(200).json(result);
+      await auditService.log({
+        actorId: null,
+        action: 'user.password_reset',
+        entityType: 'user',
+        entityId: null,
+        oldValues: null,
+        newValues: null,
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
       res.status(400).json({
         error: { code: 'RESET_CONFIRM_ERROR', message: error.message },
