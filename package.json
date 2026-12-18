@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "server:dev": "tsx server/index.ts",
-    "db:migrate": "tsx -e \"import { pool } from './server/utils/db'; import { readFileSync } from 'fs'; pool.query(readFileSync('./server/migrations/001_initial.sql', 'utf8')).then(() => { console.log('Migration applied'); process.exit(0); }).catch(e => { console.error(e); process.exit(1); })\""
+    "db:migrate": "tsx -e \"import { runMigrations } from './server/utils/migrationRunner'; runMigrations().then((applied) => { if (applied.length === 0) { console.log('No pending migrations.'); } else { console.log('Applied migrations:', applied.join(', ')); } process.exit(0); }).catch((e) => { console.error('Migration failed:', e.message); process.exit(1); })\"",
+    "db:migrate:status": "tsx -e \"import { getMigrationStatus } from './server/utils/migrationRunner'; getMigrationStatus().then((status) => { status.forEach((m) => console.log((m.applied ? '[APPLIED] ' : '[PENDING] ') + m.version)); process.exit(0); }).catch((e) => { console.error('Status check failed:', e.message); process.exit(1); })\""
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

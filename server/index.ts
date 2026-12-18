@@ -8,6 +8,8 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import authRoutes from './routes/auth';
 import productRoutes from './routes/products';
 import orderRoutes from './routes/orders';
+import { query } from './utils/db';
+import { getMigrationStatus } from './utils/migrationRunner';
 import categoryRoutes from './routes/categories';
 import customerRoutes from './routes/customers';
 import discountRoutes from './routes/discounts';
@@ -44,8 +46,29 @@ export function createApp(): Application {
   app.use(globalRateLimiter);
 
   // Health check
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  app.get('/health', async (_req, res) => {
+    let dbStatus = 'unknown';
+    let migrationStatus: any = null;
+
+    try {
+      await query('SELECT 1');
+      dbStatus = 'connected';
+    } catch {
+      dbStatus = 'disconnected';
+    }
+
+    try {
+      migrationStatus = await getMigrationStatus();
+    } catch {
+      migrationStatus = null;
+    }
+
+    res.json({
+      status: dbStatus === 'connected' ? 'ok' : 'degraded',
+      timestamp: new Date().toISOString(),
+      database: dbStatus,
+      migrations: migrationStatus,
+    });
   });
 
   // API routes

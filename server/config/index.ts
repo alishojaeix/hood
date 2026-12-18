@@ -2,11 +2,25 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const requiredEnv = ['DATABASE_URL', 'SESSION_SECRET'];
-for (const key of requiredEnv) {
-  if (!process.env[key]) {
-    throw new Error(`Missing required environment variable: ${key}`);
-  }
+interface EnvValidation {
+  valid: boolean;
+  missing: string[];
+}
+
+function validateEnv(): EnvValidation {
+  const required = ['DATABASE_URL', 'SESSION_SECRET'];
+  const missing = required.filter((key) => !process.env[key]);
+  return { valid: missing.length === 0, missing };
+}
+
+const envValidation = validateEnv();
+
+if (!envValidation.valid) {
+  throw new Error(
+    `Missing required environment variables: ${envValidation.missing.join(
+      ', '
+    )}. Check .env or server/.env.example for required values.`
+  );
 }
 
 export const config = {
@@ -23,6 +37,8 @@ export const config = {
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX) || 100,
   authRateLimitMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 5,
+  isProduction: process.env.NODE_ENV === 'production',
 };
 
 export type Config = typeof config;
+export { envValidation };
