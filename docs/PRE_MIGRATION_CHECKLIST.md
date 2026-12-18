@@ -42,8 +42,8 @@ Use checkboxes to track progress. Separate verified prerequisites from failed/mi
 - [ ] No `.env` file exists (only `.env.example`)
 - [ ] Migration never executed against a real database
 - [ ] Backend never connected to a live PostgreSQL instance
-- [ ] Schema-to-code consistency issues unresolved (snake_case vs camelCase)
-- [ ] Frontend/backend type structural mismatch unresolved
+- [ ] ~~Schema-to-code consistency issues unresolved (snake_case vs camelCase)~~ **RESOLVED** — caseMapper utility
+- [ ] ~~Frontend/backend type structural mismatch unresolved~~ **RESOLVED** — apiMappers utility
 
 ---
 
@@ -111,7 +111,6 @@ After migration execution (pending user approval):
 | No `DATABASE_URL` | Required for backend to connect |
 | No `SESSION_SECRET` | Required for JWT signing |
 | No migration approval | User approval required per safety rules |
-| Schema/code mismatch | Snake_case/camelCase issue will cause runtime errors after migration |
 
 ---
 

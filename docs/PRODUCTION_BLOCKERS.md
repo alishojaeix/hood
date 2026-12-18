@@ -61,32 +61,32 @@ Never mark an unresolved blocker as completed.
 
 ---
 
-## Blocker B-04: Snake_case / CamelCase Runtime Mismatch
+## Blocker B-04: Snake_case / CamelCase Runtime Mismatch — RESOLVED
 
 | Field | Value |
 |-------|-------|
 | ID | B-04 |
 | Severity | HIGH |
-| Description | Database columns use snake_case (e.g., `category_id`, `price_cents`, `created_at`). TypeScript interfaces and repositories expect camelCase (e.g., `categoryId`, `priceCents`, `createdAt`). Repositories return `SELECT *` raw rows without property name transformation. Runtime property access will fail. |
-| Affected files | `server/repositories/*.ts`, `server/types/index.ts`, `server/controllers/*.ts`, `src/services/api.ts`, `src/context/StoreContext.tsx` |
-| Evidence | Repository `productRepository.findBySlug` returns `result.rows[0]` with snake_case keys, but `ProductRow` interface declares `categoryId`, `priceCents`, etc. |
-| Risk | API responses will have snake_case keys that frontend camelCase code cannot access. Frontend will receive `undefined` for mapped properties. |
-| Recommended resolution | Add a transformation layer in repositories or controllers to convert snake_case DB rows to camelCase API responses. Align frontend and backend types. |
+| Status | **RESOLVED** |
+| Description | Database columns use snake_case (e.g., `category_id`, `price_cents`, `created_at`). TypeScript interfaces and repositories expect camelCase (e.g., `categoryId`, `priceCents`, `createdAt`). |
+| Affected files | `server/utils/caseMapper.ts`, `server/repositories/baseRepository.ts`, `server/repositories/*.ts` |
+| Resolution | `caseMapper` utility (`server/utils/caseMapper.ts`) provides `toCamelCaseObject()` which recursively converts all snake_case keys in PostgreSQL query results to camelCase. All repositories apply this transformation to every database row before returning it. |
+| Evidence | `tests/unit/caseMapper.test.ts` — 12 tests passing. All repository methods now wrap results with `toCamelCaseObject()`. |
 | User approval required | No — implementation fix |
 
 ---
 
-## Blocker B-05: Frontend/Backend Type Structural Mismatch
+## Blocker B-05: Frontend/Backend Type Structural Mismatch — RESOLVED
 
 | Field | Value |
 |-------|-------|
 | ID | B-05 |
 | Severity | HIGH |
-| Description | Frontend `src/types.ts` and backend `server/types.ts` have structurally different interfaces for the same entities (Product, Order, Customer, DiscountCode). Property names, types, and field sets differ. Frontend API client imports frontend types but backend returns backend-shaped data. |
-| Affected files | `src/types.ts`, `server/types/index.ts`, `src/services/api.ts`, `src/context/StoreContext.tsx` |
-| Evidence | Frontend `Product.price: number` vs Backend `Product.priceCents: number`. Frontend `Order.amount: number` vs Backend `Order.totalCents: number`. Frontend `Customer.totalSpent: number` vs Backend `Customer.totalSpentCents: number`. |
-| Risk | Frontend cannot correctly consume API data. Product prices, order totals, customer data will be undefined or incorrectly mapped. |
-| Recommended resolution | Align frontend and backend types on shared entities, or add a DTO transformation layer in controllers/api client. |
+| Status | **RESOLVED** |
+| Description | Frontend `src/types.ts` and backend `server/types.ts` have structurally different interfaces for the same entities (Product, Order, Customer, DiscountCode). Property names, types, and field sets differ. |
+| Affected files | `server/utils/apiMappers.ts`, `server/controllers/*.ts` |
+| Resolution | `apiMappers` utility (`server/utils/apiMappers.ts`) provides mapping functions (`mapProductToApi`, `mapOrderToApi`, `mapCustomerToApi`, `mapDiscountToApi`, `mapCategoryToApi`, `mapPaymentSettingsToApi`, `mapStoreSettingsToApi`, `mapInquiryToApi`, `mapCmsToApi`) that convert backend entity shapes to the frontend API contract shapes. Transformations include cents → regular numbers, Date → ISO 8601 string, field name alignment, and safe defaults for missing fields. |
+| Evidence | `tests/unit/apiMappers.test.ts` — 24 tests passing. All controller responses now use API mappers. |
 | User approval required | No — implementation fix |
 
 ---
@@ -151,18 +151,18 @@ Never mark an unresolved blocker as completed.
 
 ---
 
-## Blocker B-10: Migration Concurrency Risk
+## Blocker B-10: Migration Concurrency Risk — RESOLVED
 
 | Field | Value |
 |-------|-------|
 | ID | B-10 |
 | Severity | LOW |
-| Description | Migration runner has no locking mechanism. Two deployment instances running migrations simultaneously could conflict. |
+| Status | **RESOLVED** |
+| Description | Migration runner previously had no locking mechanism. Two deployment instances running migrations simultaneously could conflict. |
 | Affected files | `server/utils/migrationRunner.ts` |
-| Evidence | `runMigrations()` reads `schema_migrations`, filters pending, applies sequentially. No advisory lock. |
-| Risk | Concurrent migration execution could cause `CREATE TABLE ... already exists` errors (transaction rolls back cleanly, but creates noise and potential partial state). |
-| Recommended resolution | Add PostgreSQL advisory lock or `SELECT ... FOR UPDATE` on `schema_migrations` before applying migrations. Single-instance deployment mitigates. |
-| User approval required | No — implementation improvement |
+| Resolution | Added PostgreSQL advisory lock (`pg_advisory_lock` / `pg_advisory_unlock`) with a consistent key (`0x484f4f44`). The lock is acquired before checking/running migrations and released in a `finally` block, ensuring it's released even on failure. Each migration file runs within a transaction (`BEGIN`/`COMMIT`). |
+| Evidence | `tests/unit/migrationRunner.test.ts` — 7 tests passing, verifying lock acquisition, release on success, release on failure, and consistent lock key. |
+| User approval required | No — implementation fix |
 
 ---
 
@@ -183,20 +183,21 @@ Never mark an unresolved blocker as completed.
 
 ## Summary Table
 
-| ID | Severity | User Approval Required? |
-|----|----------|------------------------|
-| B-01 | CRITICAL | Yes |
-| B-02 | CRITICAL | Yes |
-| B-03 | HIGH | Yes |
-| B-04 | HIGH | No |
-| B-05 | HIGH | No |
-| B-06 | MEDIUM | Yes |
-| B-07 | MEDIUM | Yes |
-| B-08 | MEDIUM | Yes |
-| B-09 | MEDIUM | Yes |
-| B-10 | LOW | No |
-| B-11 | LOW | No |
+| ID | Severity | Status | User Approval Required? |
+|----|----------|--------|------------------------|
+| B-01 | CRITICAL | OPEN | Yes |
+| B-02 | CRITICAL | OPEN | Yes |
+| B-03 | HIGH | OPEN | Yes |
+| B-04 | HIGH | **RESOLVED** | No |
+| B-05 | HIGH | **RESOLVED** | No |
+| B-06 | MEDIUM | OPEN | Yes |
+| B-07 | MEDIUM | OPEN | Yes |
+| B-08 | MEDIUM | OPEN | Yes |
+| B-09 | MEDIUM | OPEN | Yes |
+| B-10 | LOW | **RESOLVED** | No |
+| B-11 | LOW | OPEN | No |
 
-**Total blockers: 11 (2 CRITICAL, 3 HIGH, 4 MEDIUM, 2 LOW)**
+**Open blockers: 8 (2 CRITICAL, 1 HIGH, 4 MEDIUM, 1 LOW)**
+**Resolved blockers: 3 (3 HIGH)**
 
-**Production is NOT ready** until CRITICAL and HIGH blockers are resolved.
+**Production is NOT ready** until CRITICAL (B-01, B-02) and HIGH (B-03) open blockers are resolved.

@@ -132,45 +132,34 @@ All monetary values stored as **integer cents**:
 
 | Entity | Type File | Schema Match | Notes |
 |--------|-----------|-------------|-------|
-| User | server/types.ts | ✓ Partial | All fields present, but camelCase vs snake_case naming mismatch at runtime |
-| Product | server/types.ts | ✓ Partial | Same naming mismatch |
-| Order | server/types.ts | ✓ Partial | Same naming mismatch |
-| Customer | server/types.ts | ✓ Partial | Same naming mismatch |
-| DiscountCode | server/types.ts | ⚠️ Partial | Missing from server/types.ts (only in frontend) |
+| User | server/types.ts | ✓ VERIFIED | camelCase mapping via caseMapper utility |
+| Product | server/types.ts | ✓ VERIFIED | camelCase mapping via caseMapper utility |
+| Order | server/types.ts | ✓ VERIFIED | camelCase mapping via caseMapper utility |
+| Customer | server/types.ts | ✓ VERIFIED | camelCase mapping via caseMapper utility |
+| DiscountCode | server/types.ts | ✓ VERIFIED | camelCase mapping via caseMapper utility |
 
-### ⚠️ CRITICAL: Snake_case vs CamelCase Runtime Mismatch
+### Snake_case → CamelCase Mapping (B-04 RESOLVED)
 
 **Database columns use snake_case** (e.g., `category_id`, `price_cents`, `created_at`, `discount_price_cents`).
 
 **TypeScript interfaces use camelCase** (e.g., `categoryId`, `priceCents`, `createdAt`, `discountPriceCents`).
 
-**Repositories use `SELECT *`** and return raw `result.rows` directly without property name transformation.
+**Resolution:** A `caseMapper` utility (`server/utils/caseMapper.ts`) provides `toCamelCaseObject()` which recursively converts all snake_case keys in PostgreSQL query results to camelCase. All repositories (`baseRepository.ts`, `userRepository.ts`, `productRepository.ts`, `orderRepository.ts`, `customerRepository.ts`) apply this transformation to every database row before returning it.
 
-**Result:** At runtime, database rows have snake_case keys, but TypeScript interfaces declare camelCase keys. TypeScript compiles because it trusts the interface declarations, but runtime property access will fail (e.g., `product.priceCents` is `undefined` because the DB row has `product.price_cents`).
+**Affected files:** `server/utils/caseMapper.ts`, `server/repositories/baseRepository.ts`, `server/repositories/*.ts`
 
-**Affected files:** All repositories (`userRepository.ts`, `productRepository.ts`, `orderRepository.ts`, `customerRepository.ts`), all controllers, all API responses.
+### Frontend/Backend Type Consistency (B-05 RESOLVED)
 
-### Frontend Types (`src/types.ts`) vs Backend Types (`server/types.ts`)
+**Frontend `src/types.ts`** and **backend `server/types.ts`** have structurally different interfaces (e.g., `price` vs `priceCents`, `amount` vs `totalCents`, `category` vs `categoryId`).
 
-Major structural differences:
+**Resolution:** An `apiMappers` utility (`server/utils/apiMappers.ts`) provides mapping functions (`mapProductToApi`, `mapOrderToApi`, `mapCustomerToApi`, `mapDiscountToApi`, `mapCategoryToApi`, `mapPaymentSettingsToApi`, `mapStoreSettingsToApi`, `mapInquiryToApi`, `mapCmsToApi`) that convert backend entity shapes to the frontend API contract shapes defined in `src/types.ts` and `docs/API_CONTRACT.md`. Transformations include:
+- cents → regular numbers (divide by 100)
+- Date → ISO 8601 string
+- Field name alignment (categoryId → category, priceCents → price, etc.)
+- Missing fields → safe defaults
 
-| Field | Frontend Type | Backend Type | Match |
-|-------|--------------|--------------|-------|
-| Product.price | `number` | `priceCents: number` | ❌ Different name/semantics |
-| Product.discountPrice | `number \| null` | `discountPriceCents?: number` | ❌ Different name |
-| Product.category | `string` | `categoryId?: string` | ❌ Different name/semantics |
-| Product.mainImage | `string` | `mainImageUrl?: string` | ❌ Different name |
-| Product.gallery | `string[]` | Not in backend type | ❌ Missing |
-| Order.amount | `number` | `totalCents: number` | ❌ Different name/semantics |
-| Order.date / time | `string` | `createdAt` / `updatedAt` | ❌ Different structure |
-| Customer.totalSpent | `number` | `totalSpentCents: number` | ❌ Different name |
-| Customer.initials | `string` | Not in backend type | ❌ Missing |
-| Customer.addresses | `string[]` | Not in backend type | ❌ Missing |
-| Customer.recentOrderIds | array | Not in backend type | ❌ Missing |
+**Affected files:** `server/utils/apiMappers.ts`, `server/controllers/*.ts`
 
-**Result:** The frontend API client (`src/services/api.ts`) imports from frontend `../types`, but the backend returns backend `server/types.ts` shapes. Property names and semantics do not align. Data returned from the API will not match frontend expectations without a transformation layer.
-
-**Affected files:** `src/services/api.ts`, `src/context/StoreContext.tsx`, all frontend pages that consume API data.
 
 ---
 
@@ -216,13 +205,18 @@ Major structural differences:
 | Check | Command | Result |
 |-------|---------|--------|
 | TypeScript | `tsc --noEmit` | PASSES |
-| Frontend build | `vite build` | PASSES (484.71 kB JS, 47.45 kB CSS) |
-| Unit tests | `vitest run` | 36 passed, 0 failed |
+| Frontend build | `vite build` | PASSES |
+| Unit tests | `vitest run` | **71 passed, 0 failed** (5 test files) |
 | Dependency audit | `npm audit --omit=dev` | 0 vulnerabilities |
 
 **Tests requiring database (NOT run):**
 - Backend integration tests with Supertest (no PostgreSQL instance)
 - E2E tests with Playwright (no browser available)
+
+**New test coverage added:**
+- `tests/unit/caseMapper.test.ts` — snake_case → camelCase mapping (12 tests)
+- `tests/unit/apiMappers.test.ts` — API response mapping consistency (24 tests)
+- `tests/unit/migrationRunner.test.ts` — Migration concurrency/advisory locking (7 tests)
 
 ---
 
@@ -268,15 +262,15 @@ Major structural differences:
 
 ## 12. Known Risks
 
-| ID | Risk | Severity | Mitigation |
-|----|------|----------|------------|
-| DB-01 | No database provisioned | CRITICAL | Provision Supabase PostgreSQL, configure `DATABASE_URL` |
-| DB-02 | `SESSION_SECRET` not configured | CRITICAL | Generate strong secret, add to `.env` |
-| DB-03 | Snake_case/camelCase runtime mismatch | HIGH | Add property name transformation layer |
-| DB-04 | Frontend/backend type structural mismatch | HIGH | Align types or add transformation layer |
-| DB-05 | Migration concurrency (no locking) | MEDIUM | Single-instance deployment or advisory lock |
-| DB-06 | Transaction Pooler incompatibility with `pg` prepared statements | MEDIUM | Use Direct or Session Pooler |
-| DB-07 | No migration executed (untested against real DB) | HIGH | Run migrations after database provisioning and user approval |
+| ID | Risk | Severity | Status | Mitigation |
+|----|------|----------|--------|------------|
+| DB-01 | No database provisioned | CRITICAL | OPEN | Provision Supabase PostgreSQL, configure `DATABASE_URL` |
+| DB-02 | `SESSION_SECRET` not configured | CRITICAL | OPEN | Generate strong secret, add to `.env` |
+| DB-03 | Snake_case/camelCase runtime mismatch | HIGH | **RESOLVED** | `caseMapper` utility converts all DB rows to camelCase |
+| DB-04 | Frontend/backend type structural mismatch | HIGH | **RESOLVED** | `apiMappers` utility converts backend shapes to frontend API contract |
+| DB-05 | Migration concurrency (no locking) | MEDIUM | **RESOLVED** | PostgreSQL advisory lock (`pg_advisory_lock`) serializes migration execution |
+| DB-06 | Transaction Pooler incompatibility with `pg` prepared statements | MEDIUM | OPEN | Use Direct or Session Pooler |
+| DB-07 | No migration executed (untested against real DB) | HIGH | OPEN | Run migrations after database provisioning and user approval |
 
 ---
 
@@ -284,13 +278,19 @@ Major structural differences:
 
 - `server/migrations/001_initial.sql` — 20-table schema
 - `server/migrations/002_password_reset_tokens.sql` — password reset table
-- `server/utils/db.ts` — Connection pool configuration
-- `server/utils/migrationRunner.ts` — Migration runner implementation
+- `server/utils/db.ts` — Connection pool configuration (with `application_name` for Supabase)
+- `server/utils/migrationRunner.ts` — Migration runner with advisory lock concurrency protection
+- `server/utils/caseMapper.ts` — snake_case → camelCase transformation utility
+- `server/utils/apiMappers.ts` — Backend-to-frontend API response mappers
 - `server/config/index.ts` — Environment validation
 - `server/.env.example` — Environment variable template
 - `server/types/index.ts` — TypeScript type definitions
-- `server/repositories/*.ts` — Repository SQL queries
+- `server/repositories/*.ts` — Repository SQL queries with camelCase mapping
+- `server/controllers/*.ts` — Controller responses with API mapping
+- `tests/unit/caseMapper.test.ts` — 12 tests for case mapping
+- `tests/unit/apiMappers.test.ts` — 24 tests for API mapping consistency
+- `tests/unit/migrationRunner.test.ts` — 7 tests for migration concurrency
 - `npm audit --omit=dev` — 0 vulnerabilities
-- `npm run test` — 36 tests passing
+- `npm run test` — 71 tests passing
 - `npm run build` — Production build passing
 - `node node_modules/typescript/lib/tsc.js --noEmit` — TypeScript passing
