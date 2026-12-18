@@ -68,7 +68,6 @@ export const AdminPaymentSettings: React.FC = () => {
     }
     const newId = `#ALM-${Math.floor(1086 + Math.random() * 900)}`;
     createOrder({
-      id: newId,
       customerName: 'مشتری پیش‌نمایش',
       customerPhone: '۰۹۱۲۰۰۰۰۰۰۰',
       customerAddress: 'تحویل دیجیتال پس از تایید واریز بانکی',

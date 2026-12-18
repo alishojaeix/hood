@@ -38,7 +38,7 @@ class ApiClient {
       throw new Error(errorBody.error?.message || `API error: ${response.status}`);
     }
 
-    return response.json();
+    return response.json() as T;
   }
 
   private getCookie(name: string): string | null {
@@ -87,38 +87,14 @@ export interface RegisterRequest { email: string; password: string; role?: strin
 export interface AuthResponse { user: { id: string; email: string; role: string }; }
 
 export const authApi = {
-  login: (data: LoginRequest) => apiClient.post<AuthResponse>('/auth/login', data),
-  register: (data: RegisterRequest) => apiClient.post<AuthResponse>('/auth/register', data),
-  logout: () => apiClient.post<{ message: string }>('/auth/logout'),
-  me: () => apiClient.get<AuthResponse>('/auth/me'),
+  login: (data: LoginRequest) => apiClient.post<{ data: AuthResponse }>('/auth/login', data),
+  register: (data: RegisterRequest) => apiClient.post<{ data: AuthResponse }>('/auth/register', data),
+  logout: () => apiClient.post<{ data: { message: string } }>('/auth/logout'),
+  me: () => apiClient.get<{ data: AuthResponse }>('/auth/me'),
 };
 
-// Products
-export interface Product {
-  id: string;
-  categoryId?: string;
-  name: string;
-  model: string;
-  sku: string;
-  shortDescription?: string;
-  fullDescription?: string;
-  priceCents: number;
-  discountPriceCents?: number;
-  stock: number;
-  status: 'published' | 'draft' | 'out_of_stock';
-  featured: boolean;
-  bestseller: boolean;
-  isNew: boolean;
-  salesCount: number;
-  telegramLink?: string;
-  seoTitle?: string;
-  slug: string;
-  metaDescription?: string;
-  mainImageUrl?: string;
-  mainImageAlt?: string;
-  createdAt: string;
-  updatedAt: string;
-}
+// Products — uses types from ../types
+import { Product, Category, Order, Customer, DiscountCode, CMSData, PaymentSettings, StoreSettings, Inquiry } from '../types';
 
 export interface ProductListResponse {
   data: Product[];
@@ -141,57 +117,27 @@ export const productApi = {
     const queryString = searchParams.toString();
     return apiClient.get<ProductListResponse>(`/products${queryString ? `?${queryString}` : ''}`);
   },
-  getById: (id: string) => apiClient.get<Product>(`/products/${id}`),
-  getBySlug: (slug: string) => apiClient.get<Product>(`/products/slug/${slug}`),
-  create: (data: Partial<Product>) => apiClient.post<Product>('/products', data),
-  update: (id: string, data: Partial<Product>) => apiClient.put<Product>(`/products/${id}`, data),
-  delete: (id: string) => apiClient.delete<{ message: string }>(`/products/${id}`),
+  getById: (id: string) => apiClient.get<{ data: Product }>(`/products/${id}`),
+  getBySlug: (slug: string) => apiClient.get<{ data: Product }>(`/products/slug/${slug}`),
+  create: (data: Partial<Product>) => apiClient.post<{ data: Product }>('/products', data),
+  update: (id: string, data: Partial<Product>) => apiClient.put<{ data: Product }>(`/products/${id}`, data),
+  delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/products/${id}`),
 };
 
 // Categories
-export interface Category {
-  id: string;
-  name: string;
-  slug: string;
-  imageUrl?: string;
-  displayOrder: number;
-  active: boolean;
-  createdAt: string;
-  updatedAt: string;
+export interface CategoryListResponse {
+  data: Category[];
 }
 
 export const categoryApi = {
-  getAll: () => apiClient.get<{ data: Category[] }>('/categories'),
+  getAll: () => apiClient.get<CategoryListResponse>('/categories'),
   getById: (id: string) => apiClient.get<{ data: Category }>(`/categories/${id}`),
-  create: (data: Partial<Category>) => apiClient.post<Category>('/categories', data),
-  update: (id: string, data: Partial<Category>) => apiClient.put<Category>(`/categories/${id}`, data),
-  delete: (id: string) => apiClient.delete<{ message: string }>(`/categories/${id}`),
+  create: (data: Partial<Category>) => apiClient.post<{ data: Category }>('/categories', data),
+  update: (id: string, data: Partial<Category>) => apiClient.put<{ data: Category }>(`/categories/${id}`, data),
+  delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/categories/${id}`),
 };
 
 // Orders
-export interface Order {
-  id: string;
-  orderNumber: string;
-  customerId?: string;
-  customerName: string;
-  customerPhone: string;
-  customerAddress: string;
-  subtotalCents: number;
-  discountCents: number;
-  totalCents: number;
-  currency: string;
-  paymentStatus: 'pending' | 'pending_receipt' | 'paid';
-  orderStatus: 'reviewing' | 'completed' | 'suspended' | 'cancelled';
-  shippingStatus: 'waiting_approval' | 'delivered' | 'queued' | 'not_sent';
-  paymentMethod?: string;
-  shippingMethod?: string;
-  trackingNumber?: string;
-  destinationCard?: string;
-  adminNote?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface OrderListResponse {
   data: Order[];
   total: number;
@@ -215,27 +161,11 @@ export const orderApi = {
   },
   getById: (id: string) => apiClient.get<{ data: Order }>(`/orders/${id}`),
   getByOrderNumber: (orderNumber: string) => apiClient.get<{ data: Order }>(`/orders/number/${orderNumber}`),
-  create: (data: Partial<Order>) => apiClient.post<Order>('/orders', data),
-  updateStatus: (id: string, data: Partial<Order>) => apiClient.patch<Order>(`/orders/${id}/status`, data),
+  create: (data: Partial<Order>) => apiClient.post<{ data: Order }>('/orders', data),
+  updateStatus: (id: string, data: Partial<Order>) => apiClient.patch<{ data: Order }>(`/orders/${id}/status`, data),
 };
 
 // Customers
-export interface Customer {
-  id: string;
-  name: string;
-  phone: string;
-  email?: string;
-  tier?: string;
-  status: 'active' | 'needs_approval' | 'blocked';
-  orderCount: number;
-  totalSpentCents: number;
-  lastOrderDate?: string;
-  joinedDate: string;
-  adminNote?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface CustomerListResponse {
   data: Customer[];
   total: number;
@@ -258,6 +188,58 @@ export const customerApi = {
     return apiClient.get<CustomerListResponse>(`/customers${queryString ? `?${queryString}` : ''}`);
   },
   getById: (id: string) => apiClient.get<{ data: Customer }>(`/customers/${id}`),
-  update: (id: string, data: Partial<Customer>) => apiClient.put<Customer>(`/customers/${id}`, data),
-  toggleBlock: (id: string, status: string) => apiClient.put<Customer>(`/customers/${id}/block`, { status }),
+  update: (id: string, data: Partial<Customer>) => apiClient.put<{ data: Customer }>(`/customers/${id}`, data),
+  toggleBlock: (id: string, status: string) => apiClient.put<{ data: Customer }>(`/customers/${id}/block`, { status }),
+};
+
+// Discounts
+export const discountApi = {
+  getAll: () => apiClient.get<{ data: DiscountCode[] }>('/discounts'),
+  getById: (id: string) => apiClient.get<{ data: DiscountCode }>(`/discounts/${id}`),
+  create: (data: Partial<DiscountCode>) => apiClient.post<{ data: DiscountCode }>('/discounts', data),
+  update: (id: string, data: Partial<DiscountCode>) => apiClient.put<{ data: DiscountCode }>(`/discounts/${id}`, data),
+  delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/discounts/${id}`),
+};
+
+// CMS
+export interface CmsContentResponse {
+  data: Record<string, string>;
+}
+
+export const cmsApi = {
+  getAll: () => apiClient.get<CmsContentResponse>('/cms'),
+  getBySection: (section: string) => apiClient.get<CmsContentResponse>(`/cms/section/${section}`),
+  update: (data: { section: string; key: string; value: string }) =>
+    apiClient.put<{ data: { section: string; key: string; value: string } }>('/cms', data),
+  bulkUpdate: (data: { updates: { section: string; key: string; value: string }[] }) =>
+    apiClient.put<{ data: { message: string } }>('/cms/bulk', data),
+};
+
+// Store Settings
+export const storeSettingsApi = {
+  getAll: () => apiClient.get<{ data: Record<string, string> }>('/store-settings'),
+  update: (data: { key: string; value: string }) =>
+    apiClient.put<{ data: { key: string; value: string } }>('/store-settings', data),
+  bulkUpdate: (data: { updates: { key: string; value: string }[] }) =>
+    apiClient.put<{ data: { message: string } }>('/store-settings/bulk', data),
+};
+
+// Payment Settings
+export const paymentSettingsApi = {
+  get: () => apiClient.get<{ data: PaymentSettings | null }>('/payment-settings'),
+  update: (data: Partial<PaymentSettings>) =>
+    apiClient.put<{ data: PaymentSettings }>('/payment-settings', data),
+};
+
+// Inquiries
+export interface CreateInquiryRequest {
+  name: string;
+  email: string;
+  projectType: string;
+  brief: string;
+}
+
+export const inquiryApi = {
+  create: (data: CreateInquiryRequest) => apiClient.post<{ data: Inquiry }>('/inquiries', data),
+  getAll: () => apiClient.get<{ data: Inquiry[] }>('/inquiries'),
 };

@@ -29,7 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const checkAuth = useCallback(async () => {
     try {
       const result = await authApi.me();
-      setUser(result.user);
+      setUser(result.data.user);
     } catch {
       setUser(null);
     } finally {
@@ -45,7 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const result = await authApi.login({ email, password });
-      setUser(result.user);
+      setUser(result.data.user);
     } catch (err: any) {
       setError(err.message || 'Login failed');
       throw err;
@@ -56,7 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const result = await authApi.register({ email, password, role });
-      setUser(result.user);
+      setUser(result.data.user);
     } catch (err: any) {
       setError(err.message || 'Registration failed');
       throw err;
