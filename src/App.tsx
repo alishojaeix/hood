@@ -1,6 +1,8 @@
 import React from 'react';
 import { StoreProvider, useStore } from './context/StoreContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { PublicLayout } from './components/PublicLayout';
+import { ProtectedRoute } from './components/ProtectedRoute';
 import { SiteHome } from './pages/site/SiteHome';
 import { SiteWork } from './pages/site/SiteWork';
 import { SiteAbout } from './pages/site/SiteAbout';
@@ -52,6 +54,17 @@ const ToastOverlay: React.FC = () => {
 
 const AppRouter: React.FC = () => {
   const { route } = useStore();
+  const { isAuthenticated, isLoading } = useAuth();
+
+  const isAdminRoute = route.startsWith('admin-');
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-dark-surface-container-lowest">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-info"></div>
+      </div>
+    );
+  }
 
   const renderPage = () => {
     switch (route) {
@@ -92,6 +105,17 @@ const AppRouter: React.FC = () => {
             <SiteCheckout />
           </PublicLayout>
         );
+      default:
+        return (
+          <PublicLayout>
+            <SiteHome />
+          </PublicLayout>
+        );
+    }
+  };
+
+  const renderAdminPage = () => {
+    switch (route) {
       case 'admin-dashboard':
         return <AdminDashboard />;
       case 'admin-products':
@@ -113,17 +137,19 @@ const AppRouter: React.FC = () => {
       case 'admin-settings':
         return <AdminSettings />;
       default:
-        return (
-          <PublicLayout>
-            <SiteHome />
-          </PublicLayout>
-        );
+        return <AdminDashboard />;
     }
   };
 
   return (
     <>
-      {renderPage()}
+      {isAdminRoute ? (
+        <ProtectedRoute allowedRoles={['super_admin', 'administrator', 'editor', 'support']}>
+          {renderAdminPage()}
+        </ProtectedRoute>
+      ) : (
+        renderPage()
+      )}
       <ToastOverlay />
     </>
   );
@@ -132,7 +158,9 @@ const AppRouter: React.FC = () => {
 export default function App() {
   return (
     <StoreProvider>
-      <AppRouter />
+      <AuthProvider>
+        <AppRouter />
+      </AuthProvider>
     </StoreProvider>
   );
 }

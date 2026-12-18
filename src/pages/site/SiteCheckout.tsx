@@ -168,7 +168,6 @@ export const SiteCheckout: React.FC = () => {
       .join(' + ');
 
     createOrder({
-      id: newId,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       customerAddress: `${province}، ${city}، ${address}`,
