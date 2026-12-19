@@ -1,4 +1,7 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+const API_BASE = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? '/api' : '/api')
+).replace(/\/+$/, '');
 
 class ApiClient {
   private async request<T>(
@@ -35,13 +38,28 @@ class ApiClient {
 
     if (!response.ok) {
       const errorBody = await response.json().catch(() => ({}));
-      throw new Error(errorBody.error?.message || `API error: ${response.status}`);
+      const nestedError = errorBody?.error;
+      const message =
+        (typeof nestedError === 'object' && nestedError?.message) ||
+        (typeof nestedError === 'string' ? nestedError : '') ||
+        errorBody?.message ||
+        `API error: ${response.status}`;
+      throw new Error(message);
     }
 
-    return response.json() as T;
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const text = await response.text();
+    if (!text) {
+      return undefined as T;
+    }
+    return JSON.parse(text) as T;
   }
 
   private getCookie(name: string): string | null {
+    if (typeof document === 'undefined') return null;
     const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
     return match ? match[2] : null;
   }
@@ -50,28 +68,43 @@ class ApiClient {
     return this.request<T>(path, { ...options, method: 'GET' });
   }
 
-  post<T>(path: string, body?: unknown, options?: RequestInit) {
+  post<T>(path: string, body?: unknown, options?: RequestInit & { csrfToken?: string }) {
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : typeof document !== 'undefined' ? this.getCookie('csrfToken') : null;
     return this.request<T>(path, {
       ...options,
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
-    });
+      headers: {
+        ...(options?.headers as Record<string, string>),
+        'X-CSRF-Token': csrfToken,
+      },
+    } as RequestInit);
   }
 
-  put<T>(path: string, body?: unknown, options?: RequestInit) {
+  put<T>(path: string, body?: unknown, options?: RequestInit & { csrfToken?: string }) {
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : typeof document !== 'undefined' ? this.getCookie('csrfToken') : null;
     return this.request<T>(path, {
       ...options,
       method: 'PUT',
       body: body ? JSON.stringify(body) : undefined,
-    });
+      headers: {
+        ...(options?.headers as Record<string, string>),
+        'X-CSRF-Token': csrfToken,
+      },
+    } as RequestInit);
   }
 
-  patch<T>(path: string, body?: unknown, options?: RequestInit) {
+  patch<T>(path: string, body?: unknown, options?: RequestInit & { csrfToken?: string }) {
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : typeof document !== 'undefined' ? this.getCookie('csrfToken') : null;
     return this.request<T>(path, {
       ...options,
       method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
-    });
+      headers: {
+        ...(options?.headers as Record<string, string>),
+        'X-CSRF-Token': csrfToken,
+      },
+    } as RequestInit);
   }
 
   delete<T>(path: string, options?: RequestInit) {
@@ -84,10 +117,12 @@ export const apiClient = new ApiClient();
 // Auth
 export interface LoginRequest { email: string; password: string; }
 export interface RegisterRequest { email: string; password: string; role?: string; }
-export interface AuthResponse { user: { id: string; email: string; role: string }; }
+export interface AdminLoginRequest { username: string; password: string; }
+export interface AuthResponse { user: { id: string; email: string; role: string }; csrfToken?: string; }
 
 export const authApi = {
   login: (data: LoginRequest) => apiClient.post<{ data: AuthResponse }>('/auth/login', data),
+  adminLogin: (data: AdminLoginRequest) => apiClient.post<{ data: AuthResponse }>('/auth/admin-login', data),
   register: (data: RegisterRequest) => apiClient.post<{ data: AuthResponse }>('/auth/register', data),
   logout: () => apiClient.post<{ data: { message: string } }>('/auth/logout'),
   me: () => apiClient.get<{ data: AuthResponse }>('/auth/me'),
@@ -124,7 +159,6 @@ export const productApi = {
   delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/products/${id}`),
 };
 
-// Categories
 export interface CategoryListResponse {
   data: Category[];
 }
@@ -137,7 +171,6 @@ export const categoryApi = {
   delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/categories/${id}`),
 };
 
-// Orders
 export interface OrderListResponse {
   data: Order[];
   total: number;
@@ -165,7 +198,6 @@ export const orderApi = {
   updateStatus: (id: string, data: Partial<Order>) => apiClient.patch<{ data: Order }>(`/orders/${id}/status`, data),
 };
 
-// Customers
 export interface CustomerListResponse {
   data: Customer[];
   total: number;
@@ -188,11 +220,14 @@ export const customerApi = {
     return apiClient.get<CustomerListResponse>(`/customers${queryString ? `?${queryString}` : ''}`);
   },
   getById: (id: string) => apiClient.get<{ data: Customer }>(`/customers/${id}`),
-  update: (id: string, data: Partial<Customer>) => apiClient.put<{ data: Customer }>(`/customers/${id}`, data),
-  toggleBlock: (id: string, status: string) => apiClient.put<{ data: Customer }>(`/customers/${id}/block`, { status }),
+  update: (id: string, data: Partial<Customer>) => apiClient.patch<{ data: Customer }>(`/customers/${id}/data`, data),
+  toggleBlock: (id: string, status: string) => apiClient.patch<{ data: Customer }>(`/customers/${id}/block`, { status }),
 };
 
-// Discounts
+export interface DiscountCodeListResponse {
+  data: DiscountCode[];
+}
+
 export const discountApi = {
   getAll: () => apiClient.get<{ data: DiscountCode[] }>('/discounts'),
   getById: (id: string) => apiClient.get<{ data: DiscountCode }>(`/discounts/${id}`),
@@ -201,7 +236,6 @@ export const discountApi = {
   delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/discounts/${id}`),
 };
 
-// CMS
 export interface CmsContentResponse {
   data: Record<string, string>;
 }
@@ -215,16 +249,22 @@ export const cmsApi = {
     apiClient.put<{ data: { message: string } }>('/cms/bulk', data),
 };
 
-// Store Settings
+export interface StoreSettingsResponse {
+  data: Partial<StoreSettings>;
+}
+
 export const storeSettingsApi = {
-  getAll: () => apiClient.get<{ data: Record<string, string> }>('/store-settings'),
+  getAll: () => apiClient.get<{ data: Partial<StoreSettings> }>('/store-settings'),
   update: (data: { key: string; value: string }) =>
     apiClient.put<{ data: { key: string; value: string } }>('/store-settings', data),
   bulkUpdate: (data: { updates: { key: string; value: string }[] }) =>
     apiClient.put<{ data: { message: string } }>('/store-settings/bulk', data),
 };
 
-// Payment Settings
+export interface PaymentSettingsResponse {
+  data: PaymentSettings | null;
+}
+
 export const paymentSettingsApi = {
   get: () => apiClient.get<{ data: PaymentSettings | null }>('/payment-settings'),
   update: (data: Partial<PaymentSettings>) =>

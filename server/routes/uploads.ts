@@ -9,7 +9,7 @@ const router = Router();
 router.post(
   '/product-image',
   authenticate,
-  authorize('super_admin', 'administrator', 'editor'),
+  authorize('super_admin'),
   upload.single('image'),
   handleUploadError,
   async (req: Request, res: Response) => {
@@ -44,7 +44,7 @@ router.post(
 router.post(
   '/receipt',
   authenticate,
-  authorize('super_admin', 'administrator', 'editor', 'support'),
+  authorize('super_admin'),
   upload.single('receipt'),
   handleUploadError,
   async (req: Request, res: Response) => {
@@ -102,7 +102,7 @@ router.post(
 router.get(
   '/receipts/:id',
   authenticate,
-  authorize('super_admin', 'administrator', 'editor', 'support'),
+  authorize('super_admin'),
   async (req: Request, res: Response) => {
     try {
       const result = await query(
@@ -128,7 +128,7 @@ router.get(
 router.delete(
   '/receipts/:id',
   authenticate,
-  authorize('super_admin', 'administrator'),
+  authorize('super_admin'),
   async (req: Request, res: Response) => {
     try {
       const result = await query(

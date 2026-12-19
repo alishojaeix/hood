@@ -1,6 +1,6 @@
 import { PoolClient, QueryResult } from 'pg';
 import { query } from '../utils/db';
-import { toCamelCaseObject } from '../utils/caseMapper';
+import { toCamelCaseObject, toSnakeCase } from '../utils/caseMapper';
 
 export abstract class BaseRepository<T> {
   protected tableName: string;
@@ -25,9 +25,22 @@ export abstract class BaseRepository<T> {
     return result.rows.map((row) => toCamelCaseObject(row));
   }
 
+  private normalizeData(
+    data: Record<string, unknown>,
+    includeUndefined = false
+  ): Record<string, unknown> {
+    const normalized: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (!includeUndefined && value === undefined) continue;
+      normalized[toSnakeCase(key)] = value;
+    }
+    return normalized;
+  }
+
   async create(data: Record<string, unknown>): Promise<T> {
-    const columns = Object.keys(data);
-    const values = Object.values(data);
+    const normalized = this.normalizeData(data);
+    const columns = Object.keys(normalized);
+    const values = Object.values(normalized);
     const placeholders = values.map((_, i) => `$${i + 1}`).join(', ');
     const columnList = columns.join(', ');
 
@@ -39,8 +52,12 @@ export abstract class BaseRepository<T> {
   }
 
   async update(id: string, data: Record<string, unknown>): Promise<T | null> {
-    const columns = Object.keys(data);
-    const values = Object.values(data);
+    const normalized = this.normalizeData(data);
+    const columns = Object.keys(normalized);
+    if (columns.length === 0) {
+      return this.findById(id);
+    }
+    const values = Object.values(normalized);
     const setClause = columns
       .map((col, i) => `${col} = $${i + 2}`)
       .join(', ');

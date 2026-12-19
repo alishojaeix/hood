@@ -1,7 +1,9 @@
-# DEPLOYMENT — ALIMODES / HOOD
+# DEPLOYMENT — HOOD
 
-**Project:** ALIMODES  
-**Date:** 2026-12-17
+**Project:** HOOD  
+**Date:** 2026-12-18 (updated with Vercel serverless deployment audit notes)
+
+> **Important (current repo state):** This repo is now configured for a **single Vercel project** deployment (Vite frontend + Express serverless function at `api/index.ts`) using `vercel.json` rewrites (`/api/*` -> `/api`, SPA fallback to `/index.html`). Some older sections below were historical; use `docs/HOOD_PRODUCTION_DEPLOYMENT.md` as the source of truth for current deployment steps.
 
 ---
 
@@ -159,36 +161,34 @@ Session cookies are configured with:
 
 ---
 
-## 13. SEPARATE FRONTEND / BACKEND DEPLOYMENT
+## 13. DEPLOYMENT MODEL (CURRENT)
 
-The frontend and backend **must be deployed separately**:
+Current repo supports a **single Vercel project** deployment:
 
-| Service | Hosting | Build Output | Entry Point |
-|---------|---------|-------------|-------------|
-| Frontend | Vercel (static) | `dist/` | `dist/index.html` |
-| Backend | Persistent Node.js (provider TBD) | `server/index.ts` | `npm run server:dev` |
+| Service | Hosting | Build Output / Entry | Notes |
+|---------|---------|----------------------|-------|
+| Frontend | Vercel static build | `dist/` | Vite SPA |
+| Backend API | Vercel serverless function | `api/index.ts` (exports Express app from `server/index.ts`) | Same-origin `/api/*` rewrites via `vercel.json` |
 
-**Reason:** The backend is a long-running Express process. Vercel serverless functions do not support persistent Express processes without architectural changes. The frontend is a static Vite build suitable for Vercel.
-
-**Do not** deploy the Express backend as a Vercel serverless function without adapting the architecture (converting `server/index.ts` to individual `/api/*` serverless handlers).
+**Notes:**
+- Local dev still uses `npm run server:dev` (long-running Express process).
+- On Vercel, do not use `app.listen()`; `api/index.ts` exports the app.
+- Health endpoint: `/api/health` (and `/health` in direct server mode).
+- File uploads on local disk are ephemeral on Vercel; durable object storage is still required for production file handling.
 
 ---
 
 ## 14. SUPABASE CONNECTION STRATEGY
 
-Supabase offers three connection options. The Express backend uses `pg` (node-postgres).
+Supabase offers multiple connection options. HOOD uses `pg` and also runs on Vercel serverless.
 
-| Option | Port | Pooling Type | Compatible with `pg` | Recommendation |
-|--------|------|-------------|---------------------|----------------|
-| Direct Connection | 5432 | None | ✓ Yes | **Recommended** for persistent backend |
-| Session Pooler | 5432 | Session-level | ✓ Yes | Recommended alternative |
-| Transaction Pooler | 6543 | Transaction-level | ⚠️ Caution | **Not recommended** — `pg` may use prepared statements, which are incompatible with transaction pooling |
+| Use case | Recommended option | Reason |
+|----------|--------------------|--------|
+| Vercel serverless runtime | Transaction pooler (pgBouncer) | Better for short-lived serverless invocations; keep `DB_POOL_MAX` low (default 1 on Vercel) |
+| Migrations / schema changes | Direct connection (preferred) or session pooler | Safer for admin/migration workflows |
+| Local persistent dev server | Direct or session pooler | Simple for long-running process |
 
-### Why Avoid Transaction Pooler
-
-The `pg` library may internally use prepared statements for parameterized queries (`pool.query(text, params)`). Supabase Transaction Pooler does not support prepared statements across transactions, which can cause "prepared statement already exists" errors.
-
-**Use Direct Connection or Session Pooler** for the persistent Express backend.
+**Note:** If using transaction pooler, validate `pg` prepared-statement behavior in your exact Supabase mode. For HOOD's current simple query usage, transaction pooler is the practical runtime choice on Vercel; migrations should still use direct/session.
 
 ### Connection Configuration
 
@@ -201,7 +201,7 @@ DATABASE_CONNECTION_TIMEOUT="5000"
 
 ---
 
-## 15. VERCEL FRONTEND CONFIGURATION
+## 15. VERCEL CONFIGURATION (CURRENT)
 
 | Setting | Value |
 |---------|-------|
@@ -209,29 +209,21 @@ DATABASE_CONNECTION_TIMEOUT="5000"
 | Output directory | `dist` |
 | Root directory | `/` (project root) |
 | Framework preset | Vite |
-| Environment variables | `VITE_API_BASE_URL` (backend production URL) |
+| API rewrite | `/api/(.*)` -> `/api` (see `vercel.json`) |
+| SPA rewrite | `/(.*)` -> `/index.html` |
 
-**Important:** Never place database credentials (`DATABASE_URL`, `SESSION_SECRET`) in frontend environment variables. Frontend environment variables are exposed to the browser.
+Frontend env var: `VITE_API_URL` (optional). For same-origin Vercel deployment, leave unset or set `/api`. Never place `DATABASE_URL` or `SESSION_SECRET` in frontend env vars.
 
 ---
 
-## 16. BACKEND HOSTING REQUIREMENTS
+## 16. BACKEND HOSTING REQUIREMENTS (CURRENT)
 
-The backend hosting provider (not yet selected) must support:
-
-| Requirement | Detail |
-|-------------|--------|
-| Persistent Node.js runtime | Long-running Express process |
-| Start command | `npm run server:dev` (dev) or `node dist/server.js` (prod) |
-| Port configuration | Configurable via `PORT` env var |
-| Health check endpoint | `GET /health` |
-| Database connectivity | Outbound PostgreSQL connection to Supabase |
-| CORS configuration | `CORS_ORIGIN` set to frontend production URL |
-| SSL / HTTPS | Terminated at load balancer or handled by backend |
-| Logging | stdout/stderr (platform captures) |
-| Graceful shutdown | SIGTERM/SIGINT handlers (implemented in `server/index.ts`) |
-
-**Not yet selected.** User must choose a provider (Railway, Render, VPS, Fly.io, etc.).
+For the current single-Vercel setup:
+- Backend runs as Vercel serverless function via `api/index.ts`
+- Health check: `GET /api/health`
+- Required env vars: `DATABASE_URL`, `SESSION_SECRET` (plus optional vars in `server/.env.example`)
+- `CORS_ORIGIN` / `FRONTEND_URL` should match production domain (or be left to same-origin defaults where safe)
+- File uploads to local disk are ephemeral on Vercel (needs object storage for production durability)
 
 ---
 
@@ -246,7 +238,7 @@ The backend hosting provider (not yet selected) must support:
 - All object storage credentials
 
 ### Frontend (browser-safe)
-- `VITE_API_BASE_URL` — Backend API URL only
+- `VITE_API_URL` — Backend API URL/path only (optional; same-origin `/api` default in production)
 
 **Rule:** `DATABASE_URL` and `SESSION_SECRET` must never appear in `VITE_*` prefixed variables.
 

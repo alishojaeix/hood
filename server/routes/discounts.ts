@@ -8,10 +8,10 @@ const router = Router();
 router.get('/active', discountController.getAll);
 
 // Admin routes
-router.get('/', authenticate, authorize('super_admin', 'administrator', 'editor'), discountController.getAll);
-router.get('/:id', authenticate, authorize('super_admin', 'administrator', 'editor'), discountController.getById);
-router.post('/', authenticate, authorize('super_admin', 'administrator', 'editor'), discountController.create);
-router.put('/:id', authenticate, authorize('super_admin', 'administrator', 'editor'), discountController.update);
-router.delete('/:id', authenticate, authorize('super_admin', 'administrator'), discountController.delete);
+router.get('/', authenticate, authorize('super_admin'), discountController.getAll);
+router.get('/:id', authenticate, authorize('super_admin'), discountController.getById);
+router.post('/', authenticate, authorize('super_admin'), discountController.create);
+router.put('/:id', authenticate, authorize('super_admin'), discountController.update);
+router.delete('/:id', authenticate, authorize('super_admin'), discountController.delete);
 
 export default router;

@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
+import { randomBytes } from 'crypto';
 import { orderRepository } from '../repositories/orderRepository';
-import { authenticate, authorize, AuthRequest } from '../middleware/auth';
-import { UserRole } from '../types';
 import { auditService } from '../services/auditService';
 import { mapOrderToApi } from '../utils/apiMappers';
+import { transaction } from '../utils/db';
 
 // Valid order status transitions
 const VALID_ORDER_TRANSITIONS: Record<string, string[]> = {
@@ -20,50 +20,196 @@ const VALID_PAYMENT_TRANSITIONS: Record<string, string[]> = {
   paid: [],
 };
 
+const VALID_ORDER_STATUSES = ['reviewing', 'completed', 'suspended', 'cancelled'];
+const VALID_PAYMENT_STATUSES = ['pending', 'pending_receipt', 'paid'];
+const VALID_SHIPPING_STATUSES = ['waiting_approval', 'delivered', 'queued', 'not_sent'];
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function pickDefined(source: Record<string, any>, keys: string[]): unknown {
+  for (const key of keys) {
+    if (source[key] !== undefined) return source[key];
+  }
+  return undefined;
+}
+
+function toOptionalString(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const str = String(value).trim();
+  return str.length > 0 ? str : null;
+}
+
+function toIntegerCents(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.round(n));
+}
+
+function generateOrderNumber(): string {
+  const stamp = Date.now().toString(36).toUpperCase();
+  const suffix = randomBytes(3).toString('hex').toUpperCase();
+  return `ALM-${stamp}-${suffix}`;
+}
+
+interface OrderItemInput {
+  productId: string | null;
+  productName: string;
+  productModel: string | null;
+  productSku: string | null;
+  quantity: number;
+  unitPriceCents: number;
+  snapshot: unknown;
+}
+
+function extractOrderItems(
+  body: Record<string, any>,
+  subtotalCents: number
+): OrderItemInput[] {
+  const items: OrderItemInput[] = [];
+  if (Array.isArray(body.items)) {
+    for (const raw of body.items) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, any>;
+      const productName = toOptionalString(
+        pickDefined(item, ['productName', 'product_name', 'name'])
+      );
+      if (!productName) continue;
+      const quantity = Math.max(
+        1,
+        Math.floor(Number(pickDefined(item, ['quantity', 'qty']) ?? 1) || 1)
+      );
+      const unitPriceCentsRaw = pickDefined(item, ['unitPriceCents', 'unit_price_cents']);
+      const unitPriceRaw = pickDefined(item, ['unitPrice', 'unit_price']);
+      const unitPriceCents =
+        unitPriceCentsRaw !== undefined
+          ? toIntegerCents(unitPriceCentsRaw)
+          : unitPriceRaw !== undefined
+          ? toIntegerCents(Number(unitPriceRaw) * 100)
+          : 0;
+      const productId = toOptionalString(
+        pickDefined(item, ['productId', 'product_id', 'id'])
+      );
+      items.push({
+        productId: productId && UUID_REGEX.test(productId) ? productId : null,
+        productName,
+        productModel: toOptionalString(pickDefined(item, ['productModel', 'product_model', 'model'])),
+        productSku: toOptionalString(pickDefined(item, ['productSku', 'product_sku', 'sku'])),
+        quantity,
+        unitPriceCents,
+        snapshot: item,
+      });
+    }
+  }
+
+  if (items.length === 0) {
+    const productName = toOptionalString(
+      pickDefined(body, ['productName', 'product_name'])
+    );
+    if (productName) {
+      const quantity = Math.max(
+        1,
+        Math.floor(Number(pickDefined(body, ['quantity']) ?? 1) || 1)
+      );
+      items.push({
+        productId: null,
+        productName,
+        productModel: null,
+        productSku: null,
+        quantity,
+        unitPriceCents: Math.round(subtotalCents / quantity),
+        snapshot: null,
+      });
+    }
+  }
+
+  return items;
+}
+
 export class OrderController {
   getAll = async (req: Request, res: Response): Promise<void> => {
-    const { search, orderStatus, paymentStatus, page, limit } = req.query;
+    try {
+      const { search, orderStatus, paymentStatus, page, limit } = req.query;
 
-    const filters: any = {};
-    if (search) filters.search = String(search);
-    if (orderStatus) filters.orderStatus = String(orderStatus);
-    if (paymentStatus) filters.paymentStatus = String(paymentStatus);
+      const filters: any = {};
+      if (search) filters.search = String(search);
+      if (orderStatus) filters.orderStatus = String(orderStatus);
+      if (paymentStatus) filters.paymentStatus = String(paymentStatus);
 
-    const pageNum = page ? parseInt(String(page), 10) : 1;
-    const limitNum = limit ? parseInt(String(limit), 10) : 20;
+      const pageNum = Math.max(1, page ? parseInt(String(page), 10) || 1 : 1);
+      const limitNum = Math.min(200, Math.max(1, limit ? parseInt(String(limit), 10) || 20 : 20));
 
-    const result = await orderRepository.searchAndPaginate(filters, pageNum, limitNum);
-    res.status(200).json({
-      data: result.data.map((o) => mapOrderToApi(o)),
-      total: result.total,
-      page: pageNum,
-      limit: limitNum,
-      totalPages: Math.ceil(result.total / limitNum),
-    });
+      const result = await orderRepository.searchAndPaginate(filters, pageNum, limitNum);
+      res.status(200).json({
+        data: result.data.map((o) => mapOrderToApi(o)),
+        total: result.total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(result.total / limitNum),
+      });
+    } catch (error: any) {
+      console.error('[order.getAll]', error);
+      res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load orders' } });
+    }
   };
 
   getById = async (req: Request, res: Response): Promise<void> => {
-    const order = await orderRepository.findById(req.params.id);
-    if (!order) {
-      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
-      return;
+    try {
+      const order = await orderRepository.findById(req.params.id);
+      if (!order) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
+        return;
+      }
+      res.status(200).json({ data: mapOrderToApi(order) });
+    } catch (error: any) {
+      console.error('[order.getById]', error);
+      res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load order' } });
     }
-    res.status(200).json({ data: mapOrderToApi(order) });
   };
 
   getByOrderNumber = async (req: Request, res: Response): Promise<void> => {
-    const order = await orderRepository.findByOrderNumber(req.params.orderNumber);
-    if (!order) {
-      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
-      return;
+    try {
+      const order = await orderRepository.findByOrderNumber(req.params.orderNumber);
+      if (!order) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
+        return;
+      }
+      res.status(200).json({ data: mapOrderToApi(order) });
+    } catch (error: any) {
+      console.error('[order.getByOrderNumber]', error);
+      res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load order' } });
     }
-    res.status(200).json({ data: mapOrderToApi(order) });
   };
 
   updateStatus = async (req: Request, res: Response): Promise<void> => {
-    const { orderStatus, paymentStatus, shippingStatus, adminNote } = req.body;
-
     try {
+      const body = req.body ?? {};
+      const orderStatusRaw = pickDefined(body, ['orderStatus', 'order_status']);
+      const paymentStatusRaw = pickDefined(body, ['paymentStatus', 'payment_status']);
+      const shippingStatusRaw = pickDefined(body, ['shippingStatus', 'shipping_status']);
+
+      const orderStatus = orderStatusRaw !== undefined ? String(orderStatusRaw) : undefined;
+      const paymentStatus = paymentStatusRaw !== undefined ? String(paymentStatusRaw) : undefined;
+      const shippingStatus =
+        shippingStatusRaw !== undefined ? String(shippingStatusRaw) : undefined;
+
+      if (orderStatus !== undefined && !VALID_ORDER_STATUSES.includes(orderStatus)) {
+        res.status(400).json({
+          error: { code: 'VALIDATION_ERROR', message: `Invalid order status: ${orderStatus}` },
+        });
+        return;
+      }
+      if (paymentStatus !== undefined && !VALID_PAYMENT_STATUSES.includes(paymentStatus)) {
+        res.status(400).json({
+          error: { code: 'VALIDATION_ERROR', message: `Invalid payment status: ${paymentStatus}` },
+        });
+        return;
+      }
+      if (shippingStatus !== undefined && !VALID_SHIPPING_STATUSES.includes(shippingStatus)) {
+        res.status(400).json({
+          error: { code: 'VALIDATION_ERROR', message: `Invalid shipping status: ${shippingStatus}` },
+        });
+        return;
+      }
+
       const existing = await orderRepository.findById(req.params.id);
       if (!existing) {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
@@ -84,8 +230,13 @@ export class OrderController {
         }
       }
 
-      // Validate payment status transition
-      if (paymentStatus && paymentStatus !== existing.paymentStatus) {
+      // Validate payment status transition. Rejecting a receipt resets a
+      // pending_receipt payment back to pending as part of cancelling the order.
+      const isReceiptRejection =
+        paymentStatus === 'pending' &&
+        existing.paymentStatus === 'pending_receipt' &&
+        orderStatus === 'cancelled';
+      if (paymentStatus && paymentStatus !== existing.paymentStatus && !isReceiptRejection) {
         const allowed = VALID_PAYMENT_TRANSITIONS[existing.paymentStatus] ?? [];
         if (!allowed.includes(paymentStatus)) {
           res.status(400).json({
@@ -98,12 +249,40 @@ export class OrderController {
         }
       }
 
-      const order = await orderRepository.update(req.params.id, {
-        orderStatus,
-        paymentStatus,
-        shippingStatus,
-        adminNote,
-      });
+      const updateData: Record<string, unknown> = {};
+      if (orderStatus !== undefined) updateData.orderStatus = orderStatus;
+      if (paymentStatus !== undefined) updateData.paymentStatus = paymentStatus;
+      if (shippingStatus !== undefined) updateData.shippingStatus = shippingStatus;
+
+      const adminNoteRaw = pickDefined(body, ['adminNote', 'admin_note']);
+      if (adminNoteRaw !== undefined) {
+        updateData.adminNote = adminNoteRaw == null ? '' : String(adminNoteRaw);
+      }
+      const trackingNumberRaw = pickDefined(body, ['trackingNumber', 'tracking_number']);
+      if (trackingNumberRaw !== undefined) {
+        updateData.trackingNumber = trackingNumberRaw == null ? null : String(trackingNumberRaw);
+      }
+      const destinationCardRaw = pickDefined(body, ['destinationCard', 'destination_card']);
+      if (destinationCardRaw !== undefined) {
+        updateData.destinationCard =
+          destinationCardRaw == null ? null : String(destinationCardRaw);
+      }
+      const receiptFileNameRaw = pickDefined(body, ['receiptFileName', 'receipt_file_name']);
+      if (receiptFileNameRaw !== undefined) {
+        updateData.receiptFileName =
+          receiptFileNameRaw == null ? null : String(receiptFileNameRaw);
+      }
+      const receiptPreviewUrlRaw = pickDefined(body, ['receiptPreviewUrl', 'receipt_preview_url']);
+      if (receiptPreviewUrlRaw !== undefined) {
+        updateData.receiptPreviewUrl =
+          receiptPreviewUrlRaw == null ? null : String(receiptPreviewUrlRaw);
+      }
+
+      const order = await orderRepository.update(req.params.id, updateData);
+      if (!order) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
+        return;
+      }
 
       await auditService.log({
         actorId: (req as any).user?.id ?? null,
@@ -115,19 +294,23 @@ export class OrderController {
           paymentStatus: existing.paymentStatus,
           shippingStatus: existing.shippingStatus,
         },
-        newValues: { orderStatus, paymentStatus, shippingStatus, adminNote },
+        newValues: updateData,
         ipAddress: req.ip ?? null,
       });
 
       res.status(200).json({ data: mapOrderToApi(order) });
     } catch (error: any) {
+      console.error('[order.updateStatus]', error);
       res.status(400).json({ error: { code: 'UPDATE_ERROR', message: error.message } });
     }
   };
 
   create = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { idempotencyKey, ...orderData } = req.body;
+      const body = req.body ?? {};
+      const idempotencyKeyRaw =
+        pickDefined(body, ['idempotencyKey', 'idempotency_key']) ?? req.header('Idempotency-Key');
+      const idempotencyKey = toOptionalString(idempotencyKeyRaw) ?? undefined;
 
       // Idempotency: check if order with this key already exists
       if (idempotencyKey) {
@@ -138,14 +321,186 @@ export class OrderController {
         }
       }
 
-      const order = await orderRepository.create({
-        ...orderData,
-        idempotencyKey,
+      const customerName = String(
+        pickDefined(body, ['customerName', 'customer_name']) ?? ''
+      ).trim();
+      const customerPhone = String(
+        pickDefined(body, ['customerPhone', 'customer_phone']) ?? ''
+      ).trim();
+      const customerAddress = String(
+        pickDefined(body, ['customerAddress', 'customer_address']) ?? ''
+      ).trim();
+
+      if (!customerName || !customerPhone || !customerAddress) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'customerName, customerPhone and customerAddress are required',
+          },
+        });
+        return;
+      }
+
+      const subtotalInput = pickDefined(body, ['subtotalCents', 'subtotal_cents']);
+      const totalInput = pickDefined(body, ['totalCents', 'total_cents']);
+      const amountInput = pickDefined(body, ['amount']);
+      const discountInput = pickDefined(body, ['discountCents', 'discount_cents']);
+
+      let subtotalCents: number;
+      if (subtotalInput !== undefined) {
+        subtotalCents = toIntegerCents(subtotalInput);
+      } else if (amountInput !== undefined) {
+        subtotalCents = toIntegerCents(Number(amountInput) * 100);
+      } else if (totalInput !== undefined) {
+        subtotalCents = toIntegerCents(totalInput);
+      } else {
+        subtotalCents = 0;
+      }
+
+      const discountCents = discountInput !== undefined ? toIntegerCents(discountInput) : 0;
+      const totalCents =
+        totalInput !== undefined
+          ? toIntegerCents(totalInput)
+          : Math.max(0, subtotalCents - discountCents);
+
+      const items = extractOrderItems(body, subtotalCents);
+      const combinedProductNames = items.map((item) => item.productName).join(' + ');
+      const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+
+      const orderNumberInput = toOptionalString(pickDefined(body, ['orderNumber', 'order_number']));
+      const orderNumber = orderNumberInput ?? generateOrderNumber();
+      const currency = (toOptionalString(pickDefined(body, ['currency'])) ?? 'IRT').slice(0, 10);
+      const paymentMethod = toOptionalString(pickDefined(body, ['paymentMethod', 'payment_method']));
+      const shippingMethod = toOptionalString(
+        pickDefined(body, ['shippingMethod', 'shipping_method'])
+      );
+      const trackingNumber = toOptionalString(
+        pickDefined(body, ['trackingNumber', 'tracking_number'])
+      );
+      const destinationCard = toOptionalString(
+        pickDefined(body, ['destinationCard', 'destination_card'])
+      );
+      const receiptFileName = toOptionalString(
+        pickDefined(body, ['receiptFileName', 'receipt_file_name'])
+      );
+      const receiptPreviewUrl = toOptionalString(
+        pickDefined(body, ['receiptPreviewUrl', 'receipt_preview_url'])
+      );
+      const adminNote = toOptionalString(pickDefined(body, ['adminNote', 'admin_note']));
+      const customerEmail = toOptionalString(
+        pickDefined(body, ['customerEmail', 'customer_email', 'email'])
+      );
+
+      // Server-authoritative initial statuses: a public checkout can never mark
+      // itself paid/completed. Admin approval moves the order forward.
+      const hasReceipt = Boolean(receiptFileName || receiptPreviewUrl);
+      const paymentStatus = hasReceipt ? 'pending_receipt' : 'pending';
+      const orderStatus = 'reviewing';
+      const shippingStatus = 'waiting_approval';
+
+      const orderRow = await transaction(async (client) => {
+        let customerId: string | null = null;
+        const customerResult = await client.query(
+          'SELECT id FROM customers WHERE phone = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+          [customerPhone]
+        );
+        if (customerResult.rows[0]) {
+          customerId = customerResult.rows[0].id;
+          await client.query(
+            `UPDATE customers
+             SET name = COALESCE(NULLIF($2, ''), name),
+                 email = COALESCE($3, email),
+                 order_count = order_count + 1,
+                 total_spent_cents = total_spent_cents + $4,
+                 last_order_date = CURRENT_TIMESTAMP,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1`,
+            [customerId, customerName, customerEmail, totalCents]
+          );
+        } else {
+          const insertedCustomer = await client.query(
+            `INSERT INTO customers
+              (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date)
+             VALUES ($1, $2, $3, $4, 'active', 1, $5, CURRENT_TIMESTAMP)
+             RETURNING id`,
+            [customerName, customerPhone, customerEmail, null, totalCents]
+          );
+          customerId = insertedCustomer.rows[0].id;
+        }
+
+        const insertedOrder = await client.query(
+          `INSERT INTO orders
+            (order_number, customer_id, customer_name, customer_phone, customer_address,
+             subtotal_cents, discount_cents, total_cents, currency, payment_status, order_status,
+             shipping_status, payment_method, shipping_method, tracking_number, destination_card,
+             receipt_file_name, receipt_preview_url, admin_note, idempotency_key)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+           RETURNING *`,
+          [
+            orderNumber,
+            customerId,
+            customerName,
+            customerPhone,
+            customerAddress,
+            subtotalCents,
+            discountCents,
+            totalCents,
+            currency,
+            paymentStatus,
+            orderStatus,
+            shippingStatus,
+            paymentMethod,
+            shippingMethod,
+            trackingNumber,
+            destinationCard,
+            receiptFileName,
+            receiptPreviewUrl,
+            adminNote,
+            idempotencyKey ?? null,
+          ]
+        );
+
+        const createdOrder = insertedOrder.rows[0];
+        for (const item of items) {
+          await client.query(
+            `INSERT INTO order_items
+              (order_id, product_id, product_name, product_model, product_sku, quantity, unit_price_cents, snapshot_data)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            [
+              createdOrder.id,
+              item.productId,
+              item.productName,
+              item.productModel,
+              item.productSku,
+              item.quantity,
+              item.unitPriceCents,
+              item.snapshot ? JSON.stringify(item.snapshot) : null,
+            ]
+          );
+        }
+
+        return createdOrder;
       });
 
-      res.status(201).json({ data: mapOrderToApi(order) });
+      await auditService.log({
+        actorId: (req as any).user?.id ?? null,
+        action: 'order.create',
+        entityType: 'order',
+        entityId: orderRow.id,
+        oldValues: null,
+        newValues: { orderNumber, totalCents },
+        ipAddress: req.ip ?? null,
+      });
+
+      const mappedOrder = mapOrderToApi({
+        ...orderRow,
+        product_name: combinedProductNames,
+        quantity: totalQuantity,
+      });
+      res.status(201).json({ data: mappedOrder });
     } catch (error: any) {
-      res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
+      console.error('[order.create]', error);
+      res.status(500).json({ error: { code: 'CREATE_ERROR', message: 'Failed to create order' } });
     }
   };
 }

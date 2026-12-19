@@ -96,7 +96,7 @@ After migration execution (pending user approval):
 
 - [ ] Run `npm run db:migrate:status` — confirm both migrations show `[APPLIED]`
 - [ ] Verify `schema_migrations` table contains `001_initial.sql` and `002_password_reset_tokens.sql`
-- [ ] Verify all 21 tables exist in database
+- [ ] Verify 20 total DB tables exist after migrations (19 app tables + `schema_migrations`)
 - [ ] Verify backend health endpoint returns `database: "connected"`
 - [ ] Verify backend can perform a read query (e.g., `SELECT count(*) FROM users`)
 - [ ] Verify backend can perform a write query (e.g., insert test user, then delete)

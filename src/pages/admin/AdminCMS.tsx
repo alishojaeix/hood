@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { SafeImage } from '../../components/SafeImage';
 import { useStore } from '../../context/StoreContext';
 import { IMAGES } from '../../data/seedData';
-import { CMSData } from '../../types';
+import { CMSData, Product } from '../../types';
 
 type CmsTabId = 'hero' | 'camp1' | 'camp2' | 'featured' | 'about' | 'contact' | 'faq' | 'footer';
 
@@ -11,6 +11,19 @@ export const AdminCMS: React.FC = () => {
   const { cms, updateCms, products, saveProduct, inquiries, notify } = useStore();
   const [activeTab, setActiveTab] = useState<CmsTabId>('hero');
   const [draft, setDraft] = useState<CMSData>(cms);
+  const lastSyncedCmsRef = useRef<CMSData>(cms);
+  const [publishing, setPublishing] = useState(false);
+
+  // Hydrate from asynchronously loaded/updated CMS data without clobbering
+  // any unsaved edits the admin has made in the form.
+  useEffect(() => {
+    const hasUnsavedEdits =
+      JSON.stringify(draft) !== JSON.stringify(lastSyncedCmsRef.current);
+    if (!hasUnsavedEdits && JSON.stringify(cms) !== JSON.stringify(draft)) {
+      setDraft(cms);
+    }
+    lastSyncedCmsRef.current = cms;
+  }, [cms]);
 
   const tabs: { id: CmsTabId; label: string }[] = [
     { id: 'hero', label: 'Hero' },
@@ -23,9 +36,27 @@ export const AdminCMS: React.FC = () => {
     { id: 'footer', label: 'Footer' },
   ];
 
-  const handlePublish = () => {
-    updateCms(draft);
-    notify('تغییرات محتوا در فروشگاه و وب‌سایت عمومی منتشر شد.', 'success');
+  const handlePublish = async () => {
+    if (publishing) return;
+    setPublishing(true);
+    try {
+      await updateCms(draft);
+      lastSyncedCmsRef.current = draft;
+      notify('تغییرات محتوا در فروشگاه و وب‌سایت عمومی منتشر شد.', 'success');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در انتشار تغییرات محتوا', 'error');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleToggleFeatured = async (product: Product, featured: boolean) => {
+    try {
+      await saveProduct({ ...product, featured });
+    } catch {
+      // saveProduct already reports the failure via notify; products state
+      // remains the source of truth for the checkbox.
+    }
   };
 
   const cycleImage = (field: 'heroImage' | 'campaign2Image') => {
@@ -56,10 +87,13 @@ export const AdminCMS: React.FC = () => {
       headerActions={
         <button
           type="button"
-          onClick={handlePublish}
-          className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+          onClick={() => {
+            void handlePublish();
+          }}
+          disabled={publishing}
+          className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer disabled:opacity-50"
         >
-          انتشار تغییرات در فروشگاه
+          {publishing ? 'در حال انتشار...' : 'انتشار تغییرات در فروشگاه'}
         </button>
       }
     >
@@ -406,9 +440,9 @@ export const AdminCMS: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={p.featured}
-                    onChange={(e) =>
-                      saveProduct({ ...p, featured: e.target.checked })
-                    }
+                    onChange={(e) => {
+                      void handleToggleFeatured(p, e.target.checked);
+                    }}
                     aria-label={`نمایش ${p.name} در صفحه اصلی`}
                     className="rounded-sm border-light-outline text-light-primary cursor-pointer"
                   />

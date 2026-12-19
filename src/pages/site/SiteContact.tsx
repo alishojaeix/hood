@@ -8,19 +8,33 @@ export const SiteContact: React.FC = () => {
   const [projectType, setProjectType] = useState('طراحی وب سه‌بعدی / WebGL');
   const [brief, setBrief] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!name.trim() || !email.trim()) {
       notify('لطفاً نام و ایمیل یا شماره تماس خود را وارد کنید.', 'error');
       return;
     }
-    addInquiry({ name: name.trim(), email: email.trim(), projectType, brief: brief.trim() });
-    setSubmitted(true);
-    setName('');
-    setEmail('');
-    setBrief('');
-    notify('درخواست پروژه شما با موفقیت ثبت شد. به زودی با شما تماس می‌گیریم.', 'success');
+    setSubmitting(true);
+    try {
+      await addInquiry({
+        name: name.trim(),
+        email: email.trim(),
+        projectType,
+        brief: brief.trim(),
+      });
+      setSubmitted(true);
+      setName('');
+      setEmail('');
+      setBrief('');
+      // addInquiry reports success via notify.
+    } catch {
+      // addInquiry already reports the failure via notify.
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -69,7 +83,12 @@ export const SiteContact: React.FC = () => {
       </section>
 
       <section className="lg:col-span-7 border border-dark-outline-variant/40 rounded-lg p-gutter-xl bg-dark-surface-container-low">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+          className="flex flex-col gap-gutter-md"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md font-bold text-dark-on-surface-variant">
@@ -125,7 +144,8 @@ export const SiteContact: React.FC = () => {
           </label>
           <button
             type="submit"
-            className="self-start inline-flex items-center gap-1.5 px-gutter-xl py-gutter-sm rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-lg font-black hover:bg-dark-primary transition-colors cursor-pointer"
+            disabled={submitting}
+            className="self-start inline-flex items-center gap-1.5 px-gutter-xl py-gutter-sm rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-lg font-black hover:bg-dark-primary transition-colors cursor-pointer disabled:opacity-50"
           >
             <span>ارسال درخواست همکاری</span>
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">

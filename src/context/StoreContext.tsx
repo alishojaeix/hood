@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useCallback, useEffect, useState } from 'react';
+import { useAuth } from './AuthContext';
 import {
   CMSData,
   CartItem,
@@ -64,16 +65,16 @@ interface StoreContextValue {
   projects: PortfolioProject[];
   products: Product[];
   productsStatus: ServerStateStatus;
-  saveProduct: (product: Product) => Promise<void>;
+  saveProduct: (product: Product) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
   toggleProductSelected: (id: string) => void;
   toggleAllProductsSelected: (selected: boolean) => void;
-  applyBulkProductAction: (action: 'publish' | 'draft' | 'delete') => void;
+  applyBulkProductAction: (action: 'publish' | 'draft' | 'delete') => Promise<void>;
   categories: Category[];
   categoriesStatus: ServerStateStatus;
   saveCategory: (cat: Category) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
-  toggleCategoryActive: (id: string) => void;
+  toggleCategoryActive: (id: string) => Promise<void>;
   orders: Order[];
   ordersStatus: ServerStateStatus;
   createOrder: (order: Omit<Order, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Order | null>;
@@ -130,8 +131,65 @@ function loadCartFromStorage(): CartItem[] {
   return DEFAULT_CART;
 }
 
+const ROUTE_PATHS: Record<RouteId, string> = {
+  'site-home': '/',
+  'site-work': '/work',
+  'site-about': '/about',
+  'site-services': '/services',
+  'site-contact': '/contact',
+  'site-cart': '/cart',
+  'site-checkout': '/checkout',
+  'site-login': '/login',
+  'admin-dashboard': '/admin',
+  'admin-products': '/admin/products',
+  'admin-product-editor': '/admin/products/editor',
+  'admin-categories': '/admin/categories',
+  'admin-orders': '/admin/orders',
+  'admin-customers': '/admin/customers',
+  'admin-discounts': '/admin/discounts',
+  'admin-cms': '/admin/cms',
+  'admin-payment-settings': '/admin/payment-settings',
+  'admin-settings': '/admin/settings',
+};
+
+const PATH_ROUTES: Record<string, RouteId> = Object.entries(ROUTE_PATHS).reduce(
+  (acc, [routeId, path]) => {
+    acc[path] = routeId as RouteId;
+    return acc;
+  },
+  {} as Record<string, RouteId>
+);
+
+function normalizePathname(pathname: string): string {
+  if (!pathname) return '/';
+  const trimmed = pathname.replace(/\/+$/, '');
+  return trimmed || '/';
+}
+
+function routeFromPathname(pathname: string): RouteId | null {
+  const normalized = normalizePathname(pathname);
+  if (PATH_ROUTES[normalized]) return PATH_ROUTES[normalized];
+  if (
+    normalized === '/admin/products/new' ||
+    /^\/admin\/products\/[^/]+\/edit$/.test(normalized)
+  ) {
+    return 'admin-product-editor';
+  }
+  return null;
+}
+
+function initialRoute(): RouteId {
+  if (typeof window === 'undefined') return 'site-home';
+  return routeFromPathname(window.location.pathname) ?? 'site-home';
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [route, setRoute] = useState<RouteId>('site-home');
+  const { user, isLoading: authLoading } = useAuth();
+  const isStaff = Boolean(
+    user && ['super_admin', 'administrator', 'editor', 'support'].includes(user.role)
+  );
+
+  const [route, setRoute] = useState<RouteId>(initialRoute);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [checkoutProductId, setCheckoutProductId] = useState<string | null>(null);
   const [settingsSectionAnchor, setSettingsSectionAnchor] = useState<string | null>(null);
@@ -176,18 +234,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [isAdminRoute, route]);
 
+  // --- URL routing sync ---
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const matched = routeFromPathname(window.location.pathname);
+      if (matched) {
+        setRoute(matched);
+      } else {
+        window.history.replaceState(null, '', '/');
+        setRoute('site-home');
+      }
+    };
+    syncFromLocation();
+    window.addEventListener('popstate', syncFromLocation);
+    return () => window.removeEventListener('popstate', syncFromLocation);
+  }, []);
+
   // --- Data fetching ---
 
   const fetchProducts = useCallback(async () => {
     setProductsStatus({ loading: true, error: null });
     try {
-      const result = await productApi.getAll({ status: 'published', page: 1, limit: 100 });
+      // Staff can see drafts/out-of-stock products; public visitors only see published ones.
+      const params: Record<string, string | number | boolean> = isStaff
+        ? { page: 1, limit: 100 }
+        : { status: 'published', page: 1, limit: 100 };
+      const result = await productApi.getAll(params);
       setProducts(result.data);
       setProductsStatus({ loading: false, error: null });
     } catch (err: any) {
       setProductsStatus({ loading: false, error: err.message || 'Failed to load products' });
     }
-  }, []);
+  }, [isStaff]);
 
   const fetchCategories = useCallback(async () => {
     setCategoriesStatus({ loading: true, error: null });
@@ -237,12 +316,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCmsStatus({ loading: true, error: null });
     try {
       const result = await cmsApi.getAll();
-      const flat = result.data as Record<string, string>;
       const next: Partial<CMSData> = {};
-      for (const [key, value] of Object.entries(flat)) {
-        (next as Record<string, unknown>)[key] = value;
+      for (const [key, rawValue] of Object.entries(result.data ?? {}) as [string, unknown][]) {
+        if (!(key in INITIAL_CMS)) continue;
+        if (key === 'faqItems') {
+          if (typeof rawValue === 'string') {
+            try {
+              const parsed = JSON.parse(rawValue);
+              if (Array.isArray(parsed)) {
+                next.faqItems = parsed.filter(
+                  (item: any) => item && typeof item.q === 'string' && typeof item.a === 'string'
+                );
+              }
+            } catch {
+              // Ignore malformed FAQ JSON and keep initial values.
+            }
+          } else if (Array.isArray(rawValue)) {
+            next.faqItems = rawValue as CMSData['faqItems'];
+          }
+        } else if (typeof rawValue === 'string') {
+          (next as Record<string, unknown>)[key] = rawValue;
+        }
       }
-      setCms({ ...INITIAL_CMS, ...next } as CMSData);
+      setCms({ ...INITIAL_CMS, ...next });
       setCmsStatus({ loading: false, error: null });
     } catch (err: any) {
       setCmsStatus({ loading: false, error: err.message || 'Failed to load CMS content' });
@@ -264,12 +360,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setStoreSettingsStatus({ loading: true, error: null });
     try {
       const result = await storeSettingsApi.getAll();
-      const flat = result.data as Record<string, string>;
-      const next: Partial<StoreSettings> = {};
-      for (const [key, value] of Object.entries(flat)) {
-        (next as Record<string, unknown>)[key] = value;
-      }
-      setStoreSettings({ ...INITIAL_STORE_SETTINGS, ...next } as StoreSettings);
+      setStoreSettings({ ...INITIAL_STORE_SETTINGS, ...(result.data ?? {}) });
       setStoreSettingsStatus({ loading: false, error: null });
     } catch (err: any) {
       setStoreSettingsStatus({ loading: false, error: err.message || 'Failed to load store settings' });
@@ -305,8 +396,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ]);
 
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    if (authLoading) return;
+    void refreshAll();
+  }, [authLoading, refreshAll]);
 
   // --- Cart persistence (local only) ---
 
@@ -330,9 +422,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // --- Navigation ---
 
-  const navigate = (next: RouteId) => {
+  const navigate = useCallback((next: RouteId) => {
     setRoute(next);
-  };
+    if (typeof window !== 'undefined') {
+      const path = ROUTE_PATHS[next] ?? '/';
+      if (normalizePathname(window.location.pathname) !== path) {
+        window.history.pushState({ route: next }, '', path);
+      }
+    }
+  }, []);
 
   // --- Cart ---
 
@@ -352,7 +450,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     if (openCart) {
       setCheckoutProductId(productId);
-      setRoute('site-cart');
+      navigate('site-cart');
     }
   };
 
@@ -381,11 +479,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // --- Products ---
 
-  const saveProduct = async (product: Product) => {
+  const saveProduct = async (product: Product): Promise<Product> => {
     try {
-      const result = await productApi.update(product.id, product);
-      setProducts((prev) => prev.map((p) => (p.id === product.id ? result.data : p)));
+      const exists = products.some((p) => p.id === product.id);
+      const result = exists
+        ? await productApi.update(product.id, product)
+        : await productApi.create(product);
+      const saved = result.data;
+      setProducts((prev) => {
+        const hasSaved = prev.some((p) => p.id === product.id || p.id === saved.id);
+        if (!hasSaved) return [saved, ...prev];
+        return prev.map((p) => (p.id === product.id || p.id === saved.id ? saved : p));
+      });
       notify('محصول با موفقیت ذخیره شد.', 'success');
+      return saved;
     } catch (err: any) {
       setProductsStatus({ loading: false, error: err.message || 'Failed to save product' });
       notify(err.message || 'خطا در ذخیره محصول', 'error');
@@ -414,40 +521,60 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyBulkProductAction = async (action: 'publish' | 'draft' | 'delete') => {
     const selected = products.filter((p) => p.selected);
-    if (action === 'delete') {
-      for (const p of selected) {
-        try {
-          await deleteProduct(p.id);
-        } catch {
-          // continue
-        }
-      }
-      return;
-    }
-    const nextStatus = action === 'publish' ? 'published' : 'draft';
+    if (selected.length === 0) return;
+    const nextStatus: Product['status'] = action === 'publish' ? 'published' : 'draft';
+    const succeeded: string[] = [];
+    const failures: { name: string }[] = [];
+
     for (const p of selected) {
       try {
-        await productApi.update(p.id, { ...p, status: nextStatus } as Partial<Product>);
+        if (action === 'delete') {
+          await productApi.delete(p.id);
+        } else {
+          await productApi.update(p.id, { ...p, status: nextStatus } as Partial<Product>);
+        }
+        succeeded.push(p.id);
       } catch {
-        // continue with other items
+        failures.push({ name: p.name });
       }
     }
-    setProducts((prev) =>
-      prev.map((p) => (p.selected ? { ...p, status: nextStatus, selected: false } : p))
-    );
+
+    if (succeeded.length > 0) {
+      setProducts((prev) =>
+        action === 'delete'
+          ? prev.filter((p) => !succeeded.includes(p.id))
+          : prev.map((p) =>
+              succeeded.includes(p.id)
+                ? { ...p, status: nextStatus, selected: false }
+                : p
+            )
+      );
+    }
+
+    if (failures.length > 0) {
+      const label = action === 'delete' ? 'حذف' : 'تغییر وضعیت';
+      throw new Error(
+        `${failures.length} محصول در ${label} ناموفق بود: ${failures
+          .map((f) => f.name)
+          .join('، ')}`
+      );
+    }
   };
 
   // --- Categories ---
 
   const saveCategory = async (cat: Category) => {
     try {
-      const result = await categoryApi.create(cat);
+      const exists = categories.some((c) => c.id === cat.id);
+      const result = exists
+        ? await categoryApi.update(cat.id, cat)
+        : await categoryApi.create(cat);
       setCategories((prev) => {
-        const exists = prev.some((c) => c.id === cat.id);
-        if (exists) {
-          return prev.map((c) => (c.id === cat.id ? result.data : c));
-        }
-        return [...prev, result.data].sort((a, b) => a.order - b.order);
+        const hasExisting = prev.some((c) => c.id === cat.id);
+        const next = hasExisting
+          ? prev.map((c) => (c.id === cat.id ? result.data : c))
+          : [...prev, result.data];
+        return [...next].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       });
     } catch (err: any) {
       setCategoriesStatus({ loading: false, error: err.message || 'Failed to save category' });
@@ -465,15 +592,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const toggleCategoryActive = (id: string) => {
-    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, active: !c.active } : c)));
+  const toggleCategoryActive = async (id: string) => {
+    const current = categories.find((c) => c.id === id);
+    if (!current) return;
+    const nextActive = !current.active;
+    setCategories((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, active: nextActive } : c))
+    );
+    try {
+      const result = await categoryApi.update(id, { active: nextActive });
+      setCategories((prev) => prev.map((c) => (c.id === id ? result.data : c)));
+    } catch (err: any) {
+      setCategories((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, active: !nextActive } : c))
+      );
+      setCategoriesStatus({
+        loading: false,
+        error: err.message || 'Failed to update category',
+      });
+      notify(err.message || 'خطا در تغییر وضعیت دسته‌بندی', 'error');
+    }
   };
 
   // --- Orders ---
 
-  const createOrder = async (order: Omit<Order, 'id'>) => {
+  const createOrder = async (
+    order: Omit<Order, 'id' | 'createdAt' | 'updatedAt'>
+  ): Promise<Order | null> => {
     try {
-      const result = await orderApi.create(order as any);
+      const result = await orderApi.create(order);
       const newOrder = result.data;
       setOrders((prev) => [newOrder, ...prev]);
       return newOrder;
@@ -510,12 +657,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveDiscount = async (discount: DiscountCode) => {
     try {
-      const exists = discounts.some((d) => d.code.toUpperCase() === discount.code.toUpperCase());
-      if (exists) {
-        const result = await discountApi.update(discount.id, discount);
+      const existing = discounts.find(
+        (d) => d.code.toUpperCase() === discount.code.toUpperCase()
+      );
+      if (existing) {
+        const result = await discountApi.update(existing.id, discount);
         setDiscounts((prev) =>
           prev.map((d) =>
-            d.id === discount.id || d.code.toUpperCase() === discount.code.toUpperCase() ? result.data : d
+            d.id === existing.id || d.code.toUpperCase() === discount.code.toUpperCase()
+              ? result.data
+              : d
           )
         );
       } else {
@@ -534,8 +685,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const updates: { section: string; key: string; value: string }[] = [];
       for (const [key, value] of Object.entries(patch)) {
-        updates.push({ section: 'cms', key, value: String(value) });
+        if (value === undefined) continue;
+        updates.push({
+          section: 'cms',
+          key,
+          value: typeof value === 'string' ? value : JSON.stringify(value),
+        });
       }
+      if (updates.length === 0) return;
       await cmsApi.bulkUpdate({ updates });
       setCms((prev) => ({ ...prev, ...patch }));
     } catch (err: any) {
@@ -549,7 +706,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const updatePaymentSettings = async (patch: Partial<PaymentSettings>) => {
     try {
       const result = await paymentSettingsApi.update(patch);
-      setPaymentSettings({ ...paymentSettings, ...result.data });
+      setPaymentSettings((prev) => ({ ...prev, ...result.data }));
     } catch (err: any) {
       setPaymentSettingsStatus({ loading: false, error: err.message || 'Failed to update payment settings' });
       throw err;

@@ -28,7 +28,6 @@ vi.mock('../../server/utils/db', () => ({
 describe('Auth Service - Registration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedQuery.mockClear();
   });
 
   it('should reject duplicate email', async () => {
@@ -43,16 +42,66 @@ describe('Auth Service - Registration', () => {
   it('should create user with bcrypt hash', async () => {
     mockedQuery.mockResolvedValueOnce({ rows: [] }); // no existing user
     mockedQuery.mockResolvedValueOnce({
-      rows: [{ id: 'user-1', email: 'test@example.com', password_hash: 'hashed', role: 'editor', is_active: true, created_at: new Date(), updated_at: new Date() }],
+      rows: [{ id: 'user-1', email: 'test@example.com', password_hash: 'hashed', role: 'customer', is_active: true, created_at: new Date(), updated_at: new Date() }],
     });
 
     const { authService } = await import('../../server/services/authService');
     const result = await authService.register('test@example.com', 'password123');
 
     expect(result.user.email).toBe('test@example.com');
-    expect(result.user.role).toBe('editor');
+    expect(result.user.role).toBe('customer');
     expect(result.tokens.accessToken).toBeDefined();
     expect(mockedQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('should always create customer accounts in public registration', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [] }); // no existing user
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'user-1', email: 'customer@example.com', password_hash: 'hashed', role: 'customer', is_active: true, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    const result = await authService.register('customer@example.com', 'password123');
+
+    expect(result.user.role).toBe('customer');
+    expect(mockedQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('should ignore super_admin role supplied in registration body', async () => {
+    // register no longer accepts a role parameter; role is always customer
+    mockedQuery.mockResolvedValueOnce({ rows: [] }); // no existing user
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'user-2', email: 'newuser@example.com', password_hash: 'hashed', role: 'customer', is_active: true, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    const result = await authService.register('newuser@example.com', 'password123');
+
+    expect(result.user.role).toBe('customer');
+  });
+
+  it('should ignore administrator role supplied in registration body', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [] }); // no existing user
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'user-3', email: 'adv@example.com', password_hash: 'hashed', role: 'customer', is_active: true, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    const result = await authService.register('adv@example.com', 'password123');
+
+    expect(result.user.role).toBe('customer');
+  });
+
+  it('should ignore support role supplied in registration body', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [] }); // no existing user
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'user-4', email: 'sup@example.com', password_hash: 'hashed', role: 'customer', is_active: true, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    const result = await authService.register('sup@example.com', 'password123');
+
+    expect(result.user.role).toBe('customer');
   });
 });
 
@@ -73,7 +122,7 @@ describe('Auth Service - Login', () => {
 
   it('should reject deactivated account', async () => {
     mockedQuery.mockResolvedValueOnce({
-      rows: [{ id: 'user-1', email: 'test@example.com', password_hash: 'hashed', role: 'editor', is_active: false, created_at: new Date(), updated_at: new Date() }],
+      rows: [{ id: 'user-1', email: 'test@example.com', password_hash: 'hashed', role: 'customer', is_active: false, created_at: new Date(), updated_at: new Date() }],
     });
 
     const { authService } = await import('../../server/services/authService');

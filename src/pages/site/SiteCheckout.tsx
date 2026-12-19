@@ -35,6 +35,7 @@ export const SiteCheckout: React.FC = () => {
   } = useStore();
 
   const [step, setStep] = useState<CheckoutStep>(1);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
 
   // Discount state
   const [discountInput, setDiscountInput] = useState('');
@@ -146,7 +147,8 @@ export const SiteCheckout: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
+    if (submittingOrder) return;
     if (!customerName.trim() || !customerPhone.trim()) {
       notify('لطفاً نام و شماره تلفن همراه گیرنده را وارد کنید.', 'error');
       return;
@@ -156,8 +158,8 @@ export const SiteCheckout: React.FC = () => {
       return;
     }
 
-    const orderNum = Math.floor(1086 + Math.random() * 900);
-    const newId = `#ALM-${orderNum}`;
+    const gatewayRef = `ZP-${Math.floor(1086 + Math.random() * 900)}94`;
+    const tracking = paymentMethod === 'card' ? trackingNumber.trim() : gatewayRef;
     const deliveryTitle =
       deliveryOption === 'instant'
         ? 'تحویل آنی دیجیتال آلیمُدز (ایمیل و پنل)'
@@ -167,54 +169,61 @@ export const SiteCheckout: React.FC = () => {
       .map((i) => (i.quantity > 1 ? `${i.product.name} (${toPersianDigits(i.quantity)}x)` : i.product.name))
       .join(' + ');
 
-    createOrder({
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      customerAddress: `${province}، ${city}، ${address}`,
-      productName: combinedProductNames || 'قالب فروشگاهی آلیمُدز',
-      quantity: totalItemsCount,
-      amount: finalAmount,
-      date: '۱۴۰۵/۰۹/۲۶',
-      time: '۱۲:۱۵',
-      paymentStatus: paymentMethod === 'gateway' ? 'paid' : 'pending_receipt',
-      orderStatus: paymentMethod === 'gateway' ? 'completed' : 'reviewing',
-      shippingStatus: paymentMethod === 'gateway' ? 'delivered' : 'waiting_approval',
-      trackingNumber: paymentMethod === 'card' ? trackingNumber.trim() : `ZP-${orderNum}94`,
-      destinationCard: paymentSettings.cardNumber,
-      receiptFileName:
-        paymentMethod === 'card' ? receiptFileName || 'receipt-upload.jpg' : undefined,
-      receiptPreviewUrl:
-        paymentMethod === 'card'
-          ? receiptPreviewUrl || detailedCart[0]?.product.mainImage
-          : undefined,
-      paymentMethod: paymentMethod === 'card' ? 'کارت به کارت' : 'درگاه پرداخت آنلاین',
-      shippingMethod: deliveryTitle,
-      adminNote: orderNote.trim(),
-    });
+    setSubmittingOrder(true);
+    try {
+      const created = await createOrder({
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerAddress: `${province}، ${city}، ${address}`,
+        productName: combinedProductNames || 'قالب فروشگاهی آلیمُدز',
+        quantity: totalItemsCount,
+        amount: finalAmount,
+        date: '۱۴۰۵/۰۹/۲۶',
+        time: '۱۲:۱۵',
+        paymentStatus: paymentMethod === 'gateway' ? 'paid' : 'pending_receipt',
+        orderStatus: paymentMethod === 'gateway' ? 'completed' : 'reviewing',
+        shippingStatus: paymentMethod === 'gateway' ? 'delivered' : 'waiting_approval',
+        trackingNumber: tracking,
+        destinationCard: paymentSettings.cardNumber,
+        receiptFileName:
+          paymentMethod === 'card' ? receiptFileName || 'receipt-upload.jpg' : undefined,
+        receiptPreviewUrl:
+          paymentMethod === 'card'
+            ? receiptPreviewUrl || detailedCart[0]?.product.mainImage
+            : undefined,
+        paymentMethod: paymentMethod === 'card' ? 'کارت به کارت' : 'درگاه پرداخت آنلاین',
+        shippingMethod: deliveryTitle,
+        adminNote: orderNote.trim(),
+      });
+      // createOrder reports failures via notify and returns null.
+      if (!created) return;
 
-    setConfirmed({
-      orderId: newId,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      province,
-      city,
-      address,
-      deliveryMethod: deliveryTitle,
-      paymentMethod,
-      trackingNumber: paymentMethod === 'card' ? trackingNumber.trim() : `ZP-${orderNum}94`,
-      totalAmount: finalAmount,
-      items: detailedCart.map((i) => ({
-        name: i.product.name,
-        model: i.product.model,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-      })),
-    });
+      setConfirmed({
+        orderId: created.id,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        province,
+        city,
+        address,
+        deliveryMethod: deliveryTitle,
+        paymentMethod,
+        trackingNumber: tracking,
+        totalAmount: finalAmount,
+        items: detailedCart.map((i) => ({
+          name: i.product.name,
+          model: i.product.model,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+        })),
+      });
 
-    clearCart();
-    setStep(3);
-    notify(`سفارش ${newId} با موفقیت ثبت نهایی شد!`, 'success');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+      clearCart();
+      setStep(3);
+      notify(`سفارش ${created.id} با موفقیت ثبت نهایی شد!`, 'success');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSubmittingOrder(false);
+    }
   };
 
   return (
@@ -932,13 +941,18 @@ export const SiteCheckout: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleFinalSubmit}
-                className="w-full py-3.5 rounded-xl bg-info hover:bg-blue-700 text-white font-label text-label-lg font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                onClick={() => {
+                  void handleFinalSubmit();
+                }}
+                disabled={submittingOrder}
+                className="w-full py-3.5 rounded-xl bg-info hover:bg-blue-700 text-white font-label text-label-lg font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   lock
                 </span>
-                <span>پرداخت امن و ثبت نهایی سفارش</span>
+                <span>
+                  {submittingOrder ? 'در حال ثبت سفارش...' : 'پرداخت امن و ثبت نهایی سفارش'}
+                </span>
               </button>
 
               <p className="font-body text-[11px] text-slate-500 text-center leading-relaxed">

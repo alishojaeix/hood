@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'administrator' | 'editor' | 'support';
+export type UserRole = 'super_admin' | 'customer';
 
 export interface User {
   id: string;
@@ -8,6 +8,7 @@ export interface User {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+  session_version: number;
 }
 
 export interface AuthTokens {

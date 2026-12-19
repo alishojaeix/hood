@@ -1,67 +1,124 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { useStore } from '../../context/StoreContext';
 import { DiscountCode } from '../../types';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
 
+function isoDate(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+function toDateInputValue(value: string): string {
+  return isIsoDate(value) ? value : '';
+}
+
+function createDiscountTemplate(): DiscountCode {
+  return {
+    id: `disc-${Date.now()}`,
+    code: '',
+    type: 'percentage',
+    value: 15,
+    minPurchase: 1000000,
+    maxDiscount: 1000000,
+    startDate: isoDate(0),
+    endDate: isoDate(30),
+    usedCount: 0,
+    usageLimit: 50,
+    applicableProduct: 'همه محصولات',
+    applicableCategory: 'همه دسته‌بندی‌ها',
+    status: 'active',
+  };
+}
+
 export const AdminDiscounts: React.FC = () => {
   const { discounts, saveDiscount, products, categories, notify } = useStore();
   const formRef = useRef<HTMLElement>(null);
+  const dirtyRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<DiscountCode>(() => {
+    if (discounts[0]) return discounts[0];
+    return {
+      ...createDiscountTemplate(),
+      code: 'ALIMODES20',
+      value: 20,
+      minPurchase: 2000000,
+      maxDiscount: 1500000,
+      applicableCategory: 'work',
+    };
+  });
 
-  const initialCode = discounts[0] ?? {
-    id: `disc-${Date.now()}`,
-    code: 'ALIMODES20',
-    type: 'percentage' as const,
-    value: 20,
-    minPurchase: 2000000,
-    maxDiscount: 1500000,
-    startDate: '۱۴۰۵/۰۹/۰۱',
-    endDate: '۱۴۰۵/۱۰/۳۰',
-    usedCount: 0,
-    usageLimit: 100,
-    applicableProduct: 'همه محصولات',
-    applicableCategory: 'work',
-    status: 'active' as const,
+  // Keep the form in sync with asynchronously loaded/updated server data
+  // unless the admin currently has unsaved edits.
+  useEffect(() => {
+    if (dirtyRef.current) return;
+    setForm((prev) => {
+      const match = discounts.find(
+        (d) =>
+          d.id === prev.id ||
+          (prev.code.trim().length > 0 &&
+            d.code.toUpperCase() === prev.code.toUpperCase())
+      );
+      return match ?? discounts[0] ?? prev;
+    });
+  }, [discounts]);
+
+  const updateForm = (patch: Partial<DiscountCode>) => {
+    dirtyRef.current = true;
+    setForm((prev) => ({ ...prev, ...patch }));
   };
 
-  const [form, setForm] = useState<DiscountCode>(initialCode);
-
   const handleNewDiscount = () => {
-    setForm({
-      id: `disc-${Date.now()}`,
-      code: '',
-      type: 'percentage',
-      value: 15,
-      minPurchase: 1000000,
-      maxDiscount: 1000000,
-      startDate: '۱۴۰۵/۰۹/۲۶',
-      endDate: '۱۴۰۵/۱۰/۳۰',
-      usedCount: 0,
-      usageLimit: 50,
-      applicableProduct: 'همه محصولات',
-      applicableCategory: 'همه دسته‌بندی‌ها',
-      status: 'active',
-    });
+    dirtyRef.current = false;
+    setForm(createDiscountTemplate());
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleSelectRow = (d: DiscountCode) => {
+    dirtyRef.current = false;
     setForm(d);
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const cleanedCode = form.code.trim().toUpperCase();
     if (!cleanedCode) {
       notify('لطفاً کد تخفیف را وارد کنید.', 'error');
       return;
     }
-    saveDiscount({
-      ...form,
-      code: cleanedCode,
-    });
-    notify(`کد تخفیف ${cleanedCode} با موفقیت ذخیره شد.`, 'success');
+    // Non-Gregorian legacy values (e.g. seed Jalali strings) cannot be stored
+    // by the API; treat them as unset and let the admin pick dates in the
+    // Gregorian date inputs.
+    const startDate = isIsoDate(form.startDate) ? form.startDate : '';
+    const endDate = isIsoDate(form.endDate) ? form.endDate : '';
+    if (startDate && endDate && endDate < startDate) {
+      notify('تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveDiscount({
+        ...form,
+        startDate,
+        endDate,
+        code: cleanedCode,
+      });
+      dirtyRef.current = false;
+      notify(`کد تخفیف ${cleanedCode} با موفقیت ذخیره شد.`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در ذخیره کد تخفیف', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const renderStatusBadge = (status: DiscountCode['status']) => {
@@ -188,7 +245,7 @@ export const AdminDiscounts: React.FC = () => {
               <input
                 type="text"
                 value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
+                onChange={(e) => updateForm({ code: e.target.value })}
                 placeholder="ALIMODES20"
                 dir="ltr"
                 className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md focus:outline-none focus:border-light-primary"
@@ -201,7 +258,7 @@ export const AdminDiscounts: React.FC = () => {
                 <select
                   value={form.type}
                   onChange={(e) =>
-                    setForm({ ...form, type: e.target.value as 'percentage' | 'fixed' })
+                    updateForm({ type: e.target.value as 'percentage' | 'fixed' })
                   }
                   className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
                 >
@@ -216,7 +273,7 @@ export const AdminDiscounts: React.FC = () => {
                   type="number"
                   min={0}
                   value={form.value}
-                  onChange={(e) => setForm({ ...form, value: Number(e.target.value) || 0 })}
+                  onChange={(e) => updateForm({ value: Number(e.target.value) || 0 })}
                   className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
                 />
               </label>
@@ -229,7 +286,7 @@ export const AdminDiscounts: React.FC = () => {
                   type="number"
                   min={0}
                   value={form.minPurchase}
-                  onChange={(e) => setForm({ ...form, minPurchase: Number(e.target.value) || 0 })}
+                  onChange={(e) => updateForm({ minPurchase: Number(e.target.value) || 0 })}
                   className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
                 />
               </label>
@@ -239,7 +296,7 @@ export const AdminDiscounts: React.FC = () => {
                   type="number"
                   min={0}
                   value={form.maxDiscount}
-                  onChange={(e) => setForm({ ...form, maxDiscount: Number(e.target.value) || 0 })}
+                  onChange={(e) => updateForm({ maxDiscount: Number(e.target.value) || 0 })}
                   className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
                 />
               </label>
@@ -249,18 +306,18 @@ export const AdminDiscounts: React.FC = () => {
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md text-light-on-surface">تاریخ شروع</span>
                 <input
-                  type="text"
-                  value={form.startDate}
-                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                  type="date"
+                  value={toDateInputValue(form.startDate)}
+                  onChange={(e) => updateForm({ startDate: e.target.value })}
                   className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
                 />
               </label>
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md text-light-on-surface">تاریخ پایان</span>
                 <input
-                  type="text"
-                  value={form.endDate}
-                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                  type="date"
+                  value={toDateInputValue(form.endDate)}
+                  onChange={(e) => updateForm({ endDate: e.target.value })}
                   className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
                 />
               </label>
@@ -272,7 +329,7 @@ export const AdminDiscounts: React.FC = () => {
                 type="number"
                 min={1}
                 value={form.usageLimit}
-                onChange={(e) => setForm({ ...form, usageLimit: Number(e.target.value) || 1 })}
+                onChange={(e) => updateForm({ usageLimit: Number(e.target.value) || 1 })}
                 className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
               />
             </label>
@@ -281,7 +338,7 @@ export const AdminDiscounts: React.FC = () => {
               <span className="font-label text-label-md text-light-on-surface">محصولات مجاز (Products)</span>
               <select
                 value={form.applicableProduct}
-                onChange={(e) => setForm({ ...form, applicableProduct: e.target.value })}
+                onChange={(e) => updateForm({ applicableProduct: e.target.value })}
                 className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
               >
                 <option value="همه محصولات">همه محصولات</option>
@@ -297,7 +354,7 @@ export const AdminDiscounts: React.FC = () => {
               <span className="font-label text-label-md text-light-on-surface">دسته‌بندی‌ها (Categories)</span>
               <select
                 value={form.applicableCategory}
-                onChange={(e) => setForm({ ...form, applicableCategory: e.target.value })}
+                onChange={(e) => updateForm({ applicableCategory: e.target.value })}
                 className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
               >
                 <option value="همه دسته‌بندی‌ها">همه دسته‌بندی‌ها</option>
@@ -314,7 +371,7 @@ export const AdminDiscounts: React.FC = () => {
               <select
                 value={form.status}
                 onChange={(e) =>
-                  setForm({ ...form, status: e.target.value as DiscountCode['status'] })
+                  updateForm({ status: e.target.value as DiscountCode['status'] })
                 }
                 className="rounded-md border border-light-outline-variant px-gutter-sm py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
               >
@@ -326,9 +383,10 @@ export const AdminDiscounts: React.FC = () => {
 
             <button
               type="submit"
-              className="mt-gutter-sm w-full py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+              disabled={saving}
+              className="mt-gutter-sm w-full py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer disabled:opacity-50"
             >
-              ذخیره کد تخفیف
+              {saving ? 'در حال ذخیره...' : 'ذخیره کد تخفیف'}
             </button>
           </form>
         </section>

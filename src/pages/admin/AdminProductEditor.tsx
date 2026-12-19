@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { SafeImage } from '../../components/SafeImage';
 import { useStore } from '../../context/StoreContext';
@@ -29,7 +29,7 @@ export const AdminProductEditor: React.FC = () => {
   );
   const [priceStr, setPriceStr] = useState(String(existing?.price ?? 5900000));
   const [discountPriceStr, setDiscountPriceStr] = useState(
-    existing?.discountPrice ? String(existing.discountPrice) : '4900000'
+    existing ? (existing.discountPrice != null ? String(existing.discountPrice) : '') : '4900000'
   );
   const [stock, setStock] = useState(existing?.stock ?? 25);
   const [sku, setSku] = useState(existing?.sku ?? 'ALM-TPL-008');
@@ -48,6 +48,34 @@ export const AdminProductEditor: React.FC = () => {
   const [isNew, setIsNew] = useState(existing?.isNew ?? false);
   const [telegramLink, setTelegramLink] = useState(existing?.telegramLink ?? 'https://t.me/Alishojaeix');
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const loadedProductIdRef = useRef<string | null>(null);
+
+  // Hydrate the form once when the edited product arrives from the async fetch.
+  useEffect(() => {
+    if (!existing || loadedProductIdRef.current === existing.id) return;
+    loadedProductIdRef.current = existing.id;
+    setName(existing.name);
+    setModel(existing.model);
+    setCategory(existing.category);
+    setShortDescription(existing.shortDescription);
+    setFullDescription(existing.fullDescription);
+    setMainImage(existing.mainImage);
+    setGallery(existing.gallery);
+    setPriceStr(String(existing.price));
+    setDiscountPriceStr(existing.discountPrice != null ? String(existing.discountPrice) : '');
+    setStock(existing.stock);
+    setSku(existing.sku);
+    setSeoTitle(existing.seoTitle);
+    setSlug(existing.slug);
+    setMetaDescription(existing.metaDescription);
+    setMainImageAlt(existing.mainImageAlt);
+    setStatus(existing.status);
+    setFeatured(existing.featured);
+    setBestseller(existing.bestseller);
+    setIsNew(existing.isNew);
+    setTelegramLink(existing.telegramLink);
+  }, [existing]);
 
   const numericPrice = Number(priceStr.replace(/[^0-9]/g, '')) || 0;
   const numericDiscount = Number(discountPriceStr.replace(/[^0-9]/g, '')) || 0;
@@ -81,14 +109,21 @@ export const AdminProductEditor: React.FC = () => {
     mainImageAlt,
   });
 
-  const handleSave = (andView = false) => {
-    const prod = buildProduct();
-    saveProduct(prod);
-    notify(`محصول «${prod.name}» با موفقیت ذخیره شد.`, 'success');
-    if (andView) {
-      openCheckoutForProduct(prod.id);
-    } else {
-      navigate('admin-products');
+  const handleSave = async (andView = false) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const prod = buildProduct();
+      const saved = await saveProduct(prod);
+      if (andView) {
+        openCheckoutForProduct(saved.id);
+      } else {
+        navigate('admin-products');
+      }
+    } catch {
+      // saveProduct already reports the failure via notify.
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -123,17 +158,23 @@ export const AdminProductEditor: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => handleSave(true)}
-            className="px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low hidden sm:inline-flex cursor-pointer"
+            onClick={() => {
+              void handleSave(true);
+            }}
+            disabled={saving}
+            className="px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low hidden sm:inline-flex cursor-pointer disabled:opacity-50"
           >
             ذخیره و مشاهده
           </button>
           <button
             type="button"
-            onClick={() => handleSave(false)}
-            className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container cursor-pointer"
+            onClick={() => {
+              void handleSave(false);
+            }}
+            disabled={saving}
+            className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container cursor-pointer disabled:opacity-50"
           >
-            ذخیره
+            {saving ? 'در حال ذخیره...' : 'ذخیره'}
           </button>
         </>
       }
@@ -141,7 +182,7 @@ export const AdminProductEditor: React.FC = () => {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handleSave(false);
+          void handleSave(false);
         }}
         className="grid grid-cols-1 xl:grid-cols-3 gap-gutter-lg items-start"
       >

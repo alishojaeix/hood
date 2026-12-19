@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { SafeImage } from '../../components/SafeImage';
 import { useStore } from '../../context/StoreContext';
@@ -26,6 +26,8 @@ export const AdminSettings: React.FC = () => {
   } = useStore();
 
   const [draft, setDraft] = useState<StoreSettings>(storeSettings);
+  const lastSyncedRef = useRef<StoreSettings>(storeSettings);
+  const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<SetTabId>(
     settingsSectionAnchor === 'seo'
       ? 'seo'
@@ -44,6 +46,16 @@ export const AdminSettings: React.FC = () => {
     { id: 'telegram', label: 'تلگرام' },
     { id: 'seo', label: 'SEO' },
   ];
+
+  // Hydrate from asynchronously loaded settings unless the admin has unsaved edits.
+  useEffect(() => {
+    const hasUnsavedEdits =
+      JSON.stringify(draft) !== JSON.stringify(lastSyncedRef.current);
+    if (!hasUnsavedEdits && JSON.stringify(storeSettings) !== JSON.stringify(draft)) {
+      setDraft(storeSettings);
+    }
+    lastSyncedRef.current = storeSettings;
+  }, [storeSettings]);
 
   useEffect(() => {
     if (settingsSectionAnchor === 'seo') {
@@ -75,9 +87,18 @@ export const AdminSettings: React.FC = () => {
     }
   };
 
-  const handleSaveAll = () => {
-    updateStoreSettings(draft);
-    notify('تمام تنظیمات فروشگاه و SEO با موفقیت ذخیره شد.', 'success');
+  const handleSaveAll = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateStoreSettings(draft);
+      lastSyncedRef.current = draft;
+      notify('تمام تنظیمات فروشگاه و SEO با موفقیت ذخیره شد.', 'success');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در ذخیره تنظیمات', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -87,10 +108,13 @@ export const AdminSettings: React.FC = () => {
       headerActions={
         <button
           type="button"
-          onClick={handleSaveAll}
-          className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+          onClick={() => {
+            void handleSaveAll();
+          }}
+          disabled={saving}
+          className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer disabled:opacity-50"
         >
-          ذخیره تمام تنظیمات
+          {saving ? 'در حال ذخیره...' : 'ذخیره تمام تنظیمات'}
         </button>
       }
     >

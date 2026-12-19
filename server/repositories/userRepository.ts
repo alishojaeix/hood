@@ -16,6 +16,14 @@ export class UserRepository extends BaseRepository<User> {
     return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
   }
 
+  async findByUsername(username: string): Promise<User | null> {
+    const result = await query(
+      'SELECT * FROM users WHERE username = $1',
+      [username]
+    );
+    return result.rows[0] ? toCamelCaseObject(result.rows[0]) : null;
+  }
+
   async create(userData: {
     email: string;
     passwordHash: string;
@@ -52,5 +60,24 @@ export class UserRepository extends BaseRepository<User> {
       [id, passwordHash]
     );
     return (result.rowCount ?? 0) > 0;
+  }
+
+  async updateSessionVersion(id: string, version: number): Promise<boolean> {
+    const result = await query(
+      'UPDATE users SET session_version = $2 WHERE id = $1',
+      [id, version]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getUserSessionVersion(userId: string): Promise<number> {
+    const result = await query(
+      'SELECT session_version FROM users WHERE id = $1',
+      [userId]
+    );
+    if (result.rows.length === 0 || !result.rows[0].session_version) {
+      return 0;
+    }
+    return parseInt(result.rows[0].session_version, 10);
   }
 }

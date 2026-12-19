@@ -1,14 +1,51 @@
 import { Pool, PoolClient, QueryResult } from 'pg';
 import { config } from '../config';
 
-export const pool = new Pool({
-  connectionString: config.databaseUrl,
-  ssl: config.nodeEnv === 'production' ? { rejectUnauthorized: false } : false,
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
-  application_name: 'hood-backend',
-});
+const databaseUrl = config.databaseUrl || '';
+const sslDisabled = /[?&]sslmode=disable/i.test(databaseUrl);
+const sslRequired =
+  /[?&]sslmode=(require|verify-ca|verify-full)/i.test(databaseUrl) ||
+  /supabase\.(co|com)|pooler\.supabase/i.test(databaseUrl);
+const useSsl =
+  !sslDisabled && (sslRequired || config.nodeEnv === 'production' || Boolean(process.env.VERCEL));
+const isServerlessRuntime = Boolean(process.env.VERCEL);
+const poolMax =
+  Number(process.env.DB_POOL_MAX) || (isServerlessRuntime ? 1 : 5);
+
+function buildPoolConfig() {
+  // For local localhost connections, prefer explicit options.
+  // This avoids SCRAM password-string issues on local trust-auth setups.
+  const match = databaseUrl.match(/^postgresql:\/\/([^:]+)(?::([^@]*))?@([^:\/]+)(?::(\d+))?\/([^?]+)(\?.*)?$/);
+  if (match) {
+    const [, user, password, host, port, database] = match;
+    const isLocalhost = host === 'localhost' || host === '127.0.0.1';
+    if (isLocalhost) {
+      return {
+        user,
+        host: '127.0.0.1',
+        port: port ? Number(port) : 5432,
+        database,
+        password: password ?? '',
+        ssl: false as const,
+        max: poolMax,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+        application_name: 'hood-backend',
+      };
+    }
+  }
+
+  return {
+    connectionString: config.databaseUrl,
+    ssl: useSsl ? { rejectUnauthorized: false } : false,
+    max: poolMax,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    application_name: 'hood-backend',
+  };
+}
+
+export const pool = new Pool(buildPoolConfig() as any);
 
 pool.on('connect', () => {
   // eslint-disable-next-line no-console

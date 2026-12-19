@@ -1,182 +1,78 @@
-# DATABASE MIGRATIONS — ALIMODES / HOOD
+# DATABASE MIGRATIONS — HOOD
 
-**Project:** ALIMODES  
-**Migration file:** `server/migrations/001_initial.sql`  
-**Date:** 2026-12-17
-
----
-
-## 1. OVERVIEW
-
-The database schema is defined in a single initial migration. Future schema changes must be added as new migration files, never by modifying applied migrations in place.
+**Project:** HOOD  
+**Migration files:** `server/migrations/001_initial.sql`, `server/migrations/002_password_reset_tokens.sql`  
+**Date:** 2026-12-18 (updated for production-readiness audit)
 
 ---
 
-## 2. MIGRATION FILES
+## 1. Overview
 
-| File | Description | Tables | Status |
-|------|-------------|--------|--------|
-| `server/migrations/001_initial.sql` | Initial schema (20 tables) | 20 | Created, not yet executed |
+HOOD schema changes are tracked as SQL files in `server/migrations/`. The migration runner is implemented in `server/utils/migrationRunner.ts`.
 
----
+**Status:** migrations exist in repo; **no production migration was executed during this audit**.
 
-## 3. TABLES IN MIGRATION 001
+## 2. Migration Files
 
-| Table | Primary Key | Description |
-|-------|-------------|-------------|
-| `users` | UUID | Admin accounts with roles |
-| `sessions` | UUID | Session tokens with expiration |
-| `categories` | UUID | Product categories |
-| `products` | UUID | Product catalog |
-| `product_images` | UUID | Product image references |
-| `customers` | UUID | Customer records |
-| `customer_addresses` | UUID | Customer addresses |
-| `orders` | UUID | Order headers |
-| `order_items` | UUID | Order line items with price snapshots |
-| `payments` | UUID | Payment records |
-| `payment_receipts` | UUID | Receipt file metadata |
-| `discount_codes` | UUID | Discount codes |
-| `discount_usage` | UUID | Discount redemption tracking |
-| `cms_content` | UUID | CMS content key-value store |
-| `store_settings` | UUID | Store settings key-value store |
-| `payment_settings` | UUID | Card-to-card payment configuration |
-| `inquiries` | UUID | Contact form submissions |
-| `audit_logs` | UUID | Administrative action log |
+| File | Description | App tables | Status |
+|------|-------------|-----------:|--------|
+| `server/migrations/001_initial.sql` | Initial schema | 18 | Present, not executed by audit |
+| `server/migrations/002_password_reset_tokens.sql` | Password reset tokens | 1 | Present, not executed by audit |
 
----
+`schema_migrations` is created by the runner when migrations are applied.
 
-## 4. CONSTRAINTS AND INDEXES
+## 3. Table Inventory (Actual)
 
-### Primary Keys
-All tables use `UUID` primary keys with `gen_random_uuid()` default.
+### `001_initial.sql` (18)
+`users`, `sessions`, `categories`, `products`, `product_images`, `customers`, `customer_addresses`, `orders`, `order_items`, `payments`, `payment_receipts`, `discount_codes`, `discount_usage`, `cms_content`, `store_settings`, `payment_settings`, `inquiries`, `audit_logs`
 
-### Foreign Keys
-- `product_images.product_id` → `products.id` (ON DELETE CASCADE)
-- `orders.customer_id` → `customers.id` (ON DELETE SET NULL)
-- `order_items.order_id` → `orders.id` (ON DELETE CASCADE)
-- `order_items.product_id` → `products.id` (ON DELETE SET NULL)
-- `payments.order_id` → `orders.id` (ON DELETE CASCADE)
-- `payment_receipts.order_id` → `orders.id` (ON DELETE CASCADE)
-- `payment_receipts.verified_by_admin_id` → `users.id` (ON DELETE SET NULL)
-- `discount_usage.discount_code_id` → `discount_codes.id` (ON DELETE CASCADE)
-- `discount_usage.order_id` → `orders.id` (ON DELETE CASCADE)
-- `audit_logs.actor_id` → `users.id` (ON DELETE SET NULL)
-- `products.category_id` → `categories.id` (ON DELETE SET NULL)
+### `002_password_reset_tokens.sql` (1)
+`password_reset_tokens`
 
-### Unique Constraints
-- `users.email`
-- `categories.slug`
-- `products.sku`, `products.slug`
-- `orders.order_number`, `orders.idempotency_key`
-- `discount_codes.code`
-- `cms_content(section, key)`
-- `store_settings.key`
+### Runner metadata table (1)
+`schema_migrations`
 
-### Check Constraints
-- Monetary values (`price_cents`, `discount_price_cents`, `subtotal_cents`, `discount_cents`, `total_cents`, `unit_price_cents`, `amount_cents`, `value_cents`, `max_discount_cents`, `min_purchase_cents`) ≥ 0
-- `discount_price_cents` ≤ `price_cents`
-- `stock` ≥ 0
-- `sales_count` ≥ 0
-- `quantity` ≥ 1
-- `usage_limit` > 0
-- Role check: `super_admin`, `administrator`, `editor`, `support`
-- Order status: `reviewing`, `completed`, `suspended`, `cancelled`
-- Payment status: `pending`, `pending_receipt`, `paid`
-- Shipping status: `waiting_approval`, `delivered`, `queued`, `not_sent`
-- Customer status: `active`, `needs_approval`, `blocked`
-- Discount type: `percentage`, `fixed`
-- Discount status: `active`, `expired`, `inactive`
+**Total after successful migration:** 20 tables (19 app + 1 metadata).
 
-### Indexes
-- `idx_users_email`, `idx_users_role`
-- `idx_sessions_user_id`, `idx_sessions_token_hash`, `idx_sessions_expires_at`
-- `idx_categories_slug`, `idx_categories_active`
-- `idx_products_category_id`, `idx_products_slug`, `idx_products_status`
-- `idx_products_featured`, `idx_products_bestseller`, `idx_products_is_new`, `idx_products_sku`
-- `idx_product_images_product_id`
-- `idx_customers_email`, `idx_customers_phone`, `idx_customers_status`
-- `idx_customer_addresses_customer_id`
-- `idx_orders_order_number`, `idx_orders_customer_id`, `idx_orders_payment_status`
-- `idx_orders_order_status`, `idx_orders_created_at`, `idx_orders_idempotency_key`
-- `idx_order_items_order_id`, `idx_order_items_product_id`
-- `idx_payments_order_id`, `idx_payments_provider_reference`, `idx_payments_status`
-- `idx_payment_receipts_order_id`
-- `idx_discount_codes_code`, `idx_discount_codes_status`
-- `idx_discount_usage_discount_code_id`, `idx_discount_usage_order_id`
-- `idx_cms_content_section_key`
-- `idx_store_settings_key`
-- `idx_inquiries_created_at`
-- `idx_audit_logs_actor_id`, `idx_audit_logs_entity`, `idx_audit_logs_created_at`
+## 4. Migration Runner Behavior
 
----
+Commands:
+```bash
+npm run db:migrate:status
+npm run db:migrate
+```
 
-## 5. TRIGGERS
+Runner behavior (`server/utils/migrationRunner.ts`):
+- Acquires PostgreSQL advisory lock (`pg_advisory_lock`) to prevent concurrent runs.
+- Ensures `schema_migrations` exists.
+- Reads `.sql` migration files sorted by filename.
+- Applies each pending migration inside a transaction.
+- Records applied version after commit.
+- Rolls back a migration transaction on error.
 
-Function `update_updated_at_column()` sets `NEW.updated_at = CURRENT_TIMESTAMP` before update.
+## 5. Safety Rules
 
-Triggers on: `users`, `categories`, `products`, `customers`, `orders`, `discount_codes`, `cms_content`, `store_settings`, `payment_settings`.
+- Never modify an applied migration in place; create a new migration.
+- Never run migrations against an unknown database.
+- Never run production migrations without explicit user approval.
+- Confirm target is the HOOD Supabase project (not ALIMODES) before execution.
+- Backup/export before applying migrations to any DB with existing data.
+- Migrations are forward-only; no down migrations are defined.
 
----
+## 6. Known Caveats
 
-## 6. MONETARY VALUES
+- SQL files are not idempotent (`CREATE TABLE` without `IF NOT EXISTS`).
+- No admin seed/bootstrap migration exists.
+- No RLS policies are defined in migrations.
+- Vercel serverless runtime should use appropriate Supabase pooler settings; use direct/session connection for migration execution when needed.
 
-All monetary values are stored as **integer cents** to avoid floating-point errors:
-- `price_cents`, `discount_price_cents` — product pricing
-- `subtotal_cents`, `discount_cents`, `total_cents` — order totals
-- `unit_price_cents` — order item snapshot
-- `amount_cents` — payment amount
-- `value_cents`, `max_discount_cents`, `min_purchase_cents` — discount values
-- `total_spent_cents` — customer lifetime value
+## 7. Execution Checklist (Manual)
 
----
-
-## 7. MIGRATION RUNNER (TO BE IMPLEMENTED)
-
-The current `db:migrate` script executes the SQL directly via `pool.query()`. A proper migration runner should include:
-
-1. **Migration history table** — `schema_migrations(version, applied_at)`
-2. **Duplicate execution protection** — check if migration already applied
-3. **Transaction-safe execution** — wrap in BEGIN/COMMIT
-4. **Migration status command** — list applied vs pending migrations
-5. **Clear migration logs** — without secrets
-6. **Failure handling** — rollback on error
-
-This is tracked as risk R10 in `docs/REMAINING_RISKS.md`.
-
----
-
-## 8. MIGRATION RULES
-
-1. **Never modify an applied migration in place.** Create new migration files for changes.
-2. **Never automatically rerun an already-applied migration.**
-3. **Never drop existing tables or databases.**
-4. **Always verify database identity before running migrations.**
-5. **Always verify whether the database contains existing data.**
-6. **Always have a backup before running migrations on production.**
-7. **Always request explicit user approval before running migrations.**
-
----
-
-## 9. BLOCKERS
-
-| Blocker | Required Action |
-|---------|----------------|
-| Migration not executed | User approval required before running |
-| No migration history table | Implement migration runner |
-| No migration status command | Add `db:migrate:status` script |
-| No backup before migration | User must arrange backup |
-
----
-
-## 10. EXECUTION CHECKLIST
-
-- [ ] PostgreSQL instance provisioned
-- [ ] `DATABASE_URL` configured in `.env`
-- [ ] `SESSION_SECRET` configured in `.env`
-- [ ] Database identity confirmed (provider, name, environment)
-- [ ] Existing data check completed
-- [ ] Backup arranged (if existing data)
+- [ ] `DATABASE_URL` points to intended HOOD DB
+- [ ] `SESSION_SECRET` configured (app runtime)
+- [ ] Target DB identity/environment confirmed
+- [ ] Backup/export taken if needed
 - [ ] User approval obtained
+- [ ] `npm run db:migrate:status` reviewed
 - [ ] `npm run db:migrate` executed
-- [ ] Migration applied successfully verified
-- [ ] Backend can connect to database
+- [ ] `/api/health` shows connected DB and migrations

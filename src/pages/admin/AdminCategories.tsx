@@ -13,6 +13,7 @@ export const AdminCategories: React.FC = () => {
   const [catName, setCatName] = useState('');
   const [catSlug, setCatSlug] = useState('');
   const [catOrder, setCatOrder] = useState(1);
+  const [saving, setSaving] = useState(false);
 
   const openModal = (cat: Category | null) => {
     setEditingCat(cat);
@@ -22,7 +23,8 @@ export const AdminCategories: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saving) return;
     if (!catName.trim()) {
       notify('نام دسته‌بندی را وارد کنید.', 'error');
       return;
@@ -36,9 +38,25 @@ export const AdminCategories: React.FC = () => {
       productCount: editingCat?.productCount ?? 0,
       active: editingCat?.active ?? true,
     };
-    saveCategory(next);
-    setModalOpen(false);
-    notify(`دسته‌بندی «${next.name}» ذخیره شد.`, 'success');
+    setSaving(true);
+    try {
+      await saveCategory(next);
+      setModalOpen(false);
+      notify(`دسته‌بندی «${next.name}» ذخیره شد.`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در ذخیره دسته‌بندی', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (cat: Category) => {
+    try {
+      await deleteCategory(cat.id);
+      notify(`دسته «${cat.name}» حذف شد.`, 'info');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در حذف دسته‌بندی', 'error');
+    }
   };
 
   return (
@@ -120,7 +138,9 @@ export const AdminCategories: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={cat.active}
-                      onChange={() => toggleCategoryActive(cat.id)}
+                      onChange={() => {
+                        void toggleCategoryActive(cat.id);
+                      }}
                       className="rounded-sm border-light-outline text-light-primary"
                     />
                     <span
@@ -149,8 +169,7 @@ export const AdminCategories: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        deleteCategory(cat.id);
-                        notify(`دسته «${cat.name}» حذف شد.`, 'info');
+                        void handleDelete(cat);
                       }}
                       aria-label="حذف"
                       className="w-8 h-8 rounded-md hover:bg-light-error-container/50 flex items-center justify-center text-light-error cursor-pointer"
@@ -264,10 +283,13 @@ export const AdminCategories: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={handleSave}
-                className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg cursor-pointer"
+                onClick={() => {
+                  void handleSave();
+                }}
+                disabled={saving}
+                className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg cursor-pointer disabled:opacity-50"
               >
-                ذخیره دسته
+                {saving ? 'در حال ذخیره...' : 'ذخیره دسته'}
               </button>
             </footer>
           </div>

@@ -7,6 +7,18 @@ export function toCamelCase(str: string): string {
 }
 
 /**
+ * Converts a camelCase (or PascalCase) string to snake_case.
+ * Already snake_case strings are preserved.
+ * e.g. "priceCents" → "price_cents", "createdAt" → "created_at"
+ */
+export function toSnakeCase(str: string): string {
+  return str
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[-\s]+/g, '_')
+    .toLowerCase();
+}
+
+/**
  * Recursively converts all snake_case keys in an object (or array of objects)
  * to camelCase. Preserves values as-is.
  *

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { SafeImage } from '../../components/SafeImage';
 import { useStore } from '../../context/StoreContext';
@@ -11,6 +11,24 @@ export const AdminPaymentSettings: React.FC = () => {
 
   const [viewMode, setViewMode] = useState<'admin' | 'customer'>('admin');
   const [draft, setDraft] = useState<PaymentSettings>(paymentSettings);
+  const lastSyncedRef = useRef<PaymentSettings>(paymentSettings);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [submittingReceipt, setSubmittingReceipt] = useState(false);
+
+  // Hydrate from asynchronously loaded payment settings unless the admin has
+  // unsaved edits in the form.
+  useEffect(() => {
+    const hasUnsavedEdits =
+      JSON.stringify(draft) !== JSON.stringify(lastSyncedRef.current);
+    if (!hasUnsavedEdits && JSON.stringify(paymentSettings) !== JSON.stringify(draft)) {
+      setDraft(paymentSettings);
+    }
+    lastSyncedRef.current = paymentSettings;
+  }, [paymentSettings]);
+
+  const updateDraft = (patch: Partial<PaymentSettings>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+  };
 
   // Customer preview upload state
   const previewProduct = products[0];
@@ -30,9 +48,18 @@ export const AdminPaymentSettings: React.FC = () => {
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleSavePayment = () => {
-    updatePaymentSettings(draft);
-    notify('تنظیمات کارت به کارت ذخیره شد.', 'success');
+  const handleSavePayment = async () => {
+    if (savingPayment) return;
+    setSavingPayment(true);
+    try {
+      await updatePaymentSettings(draft);
+      lastSyncedRef.current = draft;
+      notify('تنظیمات کارت به کارت ذخیره شد.', 'success');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در ذخیره تنظیمات پرداخت', 'error');
+    } finally {
+      setSavingPayment(false);
+    }
   };
 
   const handleCopy = (value: string, type: 'amount' | 'card') => {
@@ -61,34 +88,42 @@ export const AdminPaymentSettings: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
-  const handleSubmitCustomerReceipt = () => {
+  const handleSubmitCustomerReceipt = async () => {
+    if (submittingReceipt) return;
     if (!trackingNumber.trim()) {
       notify('لطفاً شماره پیگیری تراکنش را وارد کنید.', 'error');
       return;
     }
-    const newId = `#ALM-${Math.floor(1086 + Math.random() * 900)}`;
-    createOrder({
-      customerName: 'مشتری پیش‌نمایش',
-      customerPhone: '۰۹۱۲۰۰۰۰۰۰۰',
-      customerAddress: 'تحویل دیجیتال پس از تایید واریز بانکی',
-      productName: previewProduct?.name ?? 'قالب فروشگاهی مینیمال آلیمُدز',
-      quantity: 1,
-      amount: previewAmount,
-      date: '۱۴۰۵/۰۹/۲۶',
-      time: '۱۲:۰۰',
-      paymentStatus: 'pending_receipt',
-      orderStatus: 'reviewing',
-      shippingStatus: 'waiting_approval',
-      trackingNumber: trackingNumber.trim(),
-      destinationCard: draft.cardNumber,
-      receiptFileName: receiptFileName || 'receipt-preview.jpg',
-      receiptPreviewUrl: receiptPreviewUrl || previewProduct?.mainImage,
-      paymentMethod: 'کارت به کارت',
-      shippingMethod: 'تحویل آنی فایل',
-      adminNote: 'ثبت‌شده از پیش‌نمایش صفحه پرداخت مشتری',
-    });
-    setSubmittedOrderId(newId);
-    notify(`سفارش ${newId} ثبت شد و به لیست سفارش‌ها اضافه گردید.`, 'success');
+    setSubmittingReceipt(true);
+    try {
+      const created = await createOrder({
+        customerName: 'مشتری پیش‌نمایش',
+        customerPhone: '۰۹۱۲۰۰۰۰۰۰۰',
+        customerAddress: 'تحویل دیجیتال پس از تایید واریز بانکی',
+        productName: previewProduct?.name ?? 'قالب فروشگاهی مینیمال آلیمُدز',
+        quantity: 1,
+        amount: previewAmount,
+        date: '۱۴۰۵/۰۹/۲۶',
+        time: '۱۲:۰۰',
+        paymentStatus: 'pending_receipt',
+        orderStatus: 'reviewing',
+        shippingStatus: 'waiting_approval',
+        trackingNumber: trackingNumber.trim(),
+        destinationCard: draft.cardNumber,
+        receiptFileName: receiptFileName || 'receipt-preview.jpg',
+        receiptPreviewUrl: receiptPreviewUrl || previewProduct?.mainImage,
+        paymentMethod: 'کارت به کارت',
+        shippingMethod: 'تحویل آنی فایل',
+        adminNote: 'ثبت‌شده از پیش‌نمایش صفحه پرداخت مشتری',
+      });
+      if (!created) return;
+      setSubmittedOrderId(created.id);
+      notify(`سفارش ${created.id} ثبت شد و به لیست سفارش‌ها اضافه گردید.`, 'success');
+    } catch {
+      // createOrder reports failures via notify.
+    } finally {
+      setSubmittingReceipt(false);
+    }
   };
 
   const formattedCardPreview = draft.cardNumber.replace(/\s+/g, ' ').trim();
@@ -138,7 +173,7 @@ export const AdminPaymentSettings: React.FC = () => {
               <input
                 type="checkbox"
                 checked={draft.enabled}
-                onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
+                onChange={(e) => updateDraft({ enabled: e.target.checked })}
                 className="rounded-sm border-light-outline text-light-primary cursor-pointer"
               />
               <span
@@ -161,7 +196,7 @@ export const AdminPaymentSettings: React.FC = () => {
               type="text"
               dir="ltr"
               value={draft.cardNumber}
-              onChange={(e) => setDraft({ ...draft, cardNumber: e.target.value })}
+              onChange={(e) => updateDraft({ cardNumber: e.target.value })}
               className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface tracking-wider focus:outline-none focus:border-light-primary"
             />
           </label>
@@ -172,7 +207,7 @@ export const AdminPaymentSettings: React.FC = () => {
               <input
                 type="text"
                 value={draft.accountHolder}
-                onChange={(e) => setDraft({ ...draft, accountHolder: e.target.value })}
+                onChange={(e) => updateDraft({ accountHolder: e.target.value })}
                 className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
               />
             </label>
@@ -181,7 +216,7 @@ export const AdminPaymentSettings: React.FC = () => {
               <input
                 type="text"
                 value={draft.bankName}
-                onChange={(e) => setDraft({ ...draft, bankName: e.target.value })}
+                onChange={(e) => updateDraft({ bankName: e.target.value })}
                 className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
               />
             </label>
@@ -197,7 +232,7 @@ export const AdminPaymentSettings: React.FC = () => {
                 min={5}
                 value={draft.timeoutMinutes}
                 onChange={(e) =>
-                  setDraft({ ...draft, timeoutMinutes: Number(e.target.value) || 30 })
+                  updateDraft({ timeoutMinutes: Number(e.target.value) || 30 })
                 }
                 className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md tabular-nums focus:outline-none focus:border-light-primary"
               />
@@ -208,7 +243,7 @@ export const AdminPaymentSettings: React.FC = () => {
                 type="text"
                 dir="ltr"
                 value={draft.telegramSupport}
-                onChange={(e) => setDraft({ ...draft, telegramSupport: e.target.value })}
+                onChange={(e) => updateDraft({ telegramSupport: e.target.value })}
                 className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-mono text-mono-md focus:outline-none focus:border-light-primary"
               />
             </label>
@@ -221,17 +256,20 @@ export const AdminPaymentSettings: React.FC = () => {
             <textarea
               rows={2}
               value={draft.instructions}
-              onChange={(e) => setDraft({ ...draft, instructions: e.target.value })}
+              onChange={(e) => updateDraft({ instructions: e.target.value })}
               className="rounded-md border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-md focus:outline-none focus:border-light-primary"
             />
           </label>
 
           <button
             type="button"
-            onClick={handleSavePayment}
-            className="w-full py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+            onClick={() => {
+              void handleSavePayment();
+            }}
+            disabled={savingPayment}
+            className="w-full py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer disabled:opacity-50"
           >
-            ذخیره تنظیمات پرداخت
+            {savingPayment ? 'در حال ذخیره...' : 'ذخیره تنظیمات پرداخت'}
           </button>
         </article>
 
@@ -441,10 +479,13 @@ export const AdminPaymentSettings: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleSubmitCustomerReceipt}
-                className="w-full py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+                onClick={() => {
+                  void handleSubmitCustomerReceipt();
+                }}
+                disabled={submittingReceipt}
+                className="w-full py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer disabled:opacity-50"
               >
-                ثبت نهایی خرید و ارسال فیش
+                {submittingReceipt ? 'در حال ثبت...' : 'ثبت نهایی خرید و ارسال فیش'}
               </button>
 
               {submittedOrderId && (

@@ -16,17 +16,15 @@ export const SiteHome: React.FC = () => {
   } = useStore();
   const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
 
-  const linkedProduct = selectedProject?.linkedProductId
-    ? products.find((p) => p.id === selectedProject.linkedProductId) ?? products[0]
-    : products[0];
-
-  const getProductForProject = (project: PortfolioProject) =>
-    (project.linkedProductId
+  const productForProject = (project: PortfolioProject) =>
+    project.linkedProductId
       ? products.find((p) => p.id === project.linkedProductId)
-      : undefined) ?? products[0];
+      : undefined;
+
+  const selectedProduct = selectedProject ? productForProject(selectedProject) : null;
 
   return (
-    <>
+    <div>
       {/* Hero Section */}
       <section className="min-h-[760px] flex flex-col justify-between px-gutter-lg py-section max-w-[1440px] w-full mx-auto border-b border-dark-outline-variant/40">
         <div className="flex-1 flex flex-col items-center justify-center text-center gap-gutter-md py-section">
@@ -80,11 +78,14 @@ export const SiteHome: React.FC = () => {
           </p>
         </header>
 
-        {/* 6 Projects Cards */}
+        {/* 6 Products Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl">
           {projects.map((project) => {
-            const cardProduct = getProductForProject(project);
-            const effectivePrice = cardProduct.discountPrice ?? cardProduct.price;
+            const product = productForProject(project);
+            const effectivePrice = product
+              ? product.discountPrice ?? product.price
+              : undefined;
+
             return (
               <article
                 key={project.id}
@@ -122,38 +123,43 @@ export const SiteHome: React.FC = () => {
                 </div>
 
                 {/* Buy Template CTA inside every card */}
-                <div
-                  className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex flex-col">
-                    <span className="font-label text-label-sm text-dark-on-surface-variant">
-                      قیمت نسخه آماده قالب
-                    </span>
-                    <span className="font-title text-title-md font-extrabold text-dark-on-surface tabular-nums">
-                      {formatToman(effectivePrice)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-gutter-xs">
-                    <button
-                      type="button"
-                      onClick={() => addToCart(cardProduct.id, false)}
-                      className="px-gutter-md py-2 rounded-full border border-dark-outline-variant text-dark-on-surface font-label text-label-md font-bold hover:border-dark-on-surface transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      افزودن به سبد
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openCheckoutForProduct(cardProduct.id)}
-                      className="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-extrabold hover:bg-dark-primary transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <span>خرید قالب</span>
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        shopping_bag
+                {product && (
+                  <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40">
+                    <div className="flex flex-col">
+                      <span className="font-label text-label-sm text-dark-on-surface-variant">
+                        قیمت نسخه آماده قالب
                       </span>
-                    </button>
+                      <span className="font-title text-title-md font-extrabold text-dark-on-surface tabular-nums">
+                        {formatToman(effectivePrice || 0)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-gutter-xs">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addToCart(product.id, false);
+                        }}
+                        className="px-gutter-md py-2 rounded-full border border-dark-outline-variant text-dark-on-surface font-label text-label-md font-bold hover:border-dark-on-surface transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        افزودن به سبد
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openCheckoutForProduct(product.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-extrabold hover:bg-dark-primary whitespace-nowrap cursor-pointer"
+                      >
+                        <span>خرید قالب</span>
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          shopping_bag
+                        </span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </article>
             );
           })}
@@ -194,7 +200,7 @@ export const SiteHome: React.FC = () => {
             </div>
             <div className="p-gutter-lg flex flex-col gap-gutter-md">
               <div className="flex items-start justify-between gap-gutter-md">
-                <div>
+                <div className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md font-bold text-dark-on-surface-variant">
                     {selectedProject.tags.join(' · ')} · {selectedProject.year}
                   </span>
@@ -217,38 +223,38 @@ export const SiteHome: React.FC = () => {
                 {selectedProject.description}
               </p>
 
-              {linkedProduct && (
+              {selectedProduct && (
                 <div className="rounded-md border border-dark-outline-variant/60 bg-dark-surface-container-lowest p-gutter-md flex flex-col gap-gutter-md">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-gutter-xs">
                       <span className="font-label text-label-md font-bold text-dark-on-surface-variant">
-                        نسخه قابل فروش قالب · کد {linkedProduct.model} · موجودی: {toPersianDigits(linkedProduct.stock)}
+                        نسخه قابل فروش قالب · کد {selectedProduct.model} · موجودی: {toPersianDigits(selectedProduct.stock)}
                       </span>
                       <span className="font-title text-title-md font-black text-dark-on-surface">
-                        {linkedProduct.name}
+                        {selectedProduct.name}
                       </span>
                       <p className="font-body text-body-sm font-bold text-dark-on-surface-variant">
-                        {linkedProduct.shortDescription}
+                        {selectedProduct.shortDescription}
                       </p>
                     </div>
                     <div className="flex flex-col sm:items-end shrink-0">
-                      {linkedProduct.discountPrice && (
+                      {selectedProduct.discountPrice && (
                         <span className="font-body text-body-sm line-through text-dark-on-surface-variant tabular-nums">
-                          {formatToman(linkedProduct.price)}
+                          {formatToman(selectedProduct.price)}
                         </span>
                       )}
                       <span className="font-headline text-headline-md font-black text-dark-on-surface tabular-nums">
-                        {formatToman(linkedProduct.discountPrice ?? linkedProduct.price)}
+                        {formatToman(selectedProduct.discountPrice ?? selectedProduct.price)}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40">
                     <a
-                      href={storeSettings.telegramLink}
+                      href={selectedProduct.telegramLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-gutter-md py-2 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface whitespace-nowrap"
+                      className="px-gutter-md py-2 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface whitespace-nowrap cursor-pointer"
                     >
                       سفارش در تلگرام
                     </a>
@@ -256,9 +262,9 @@ export const SiteHome: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setSelectedProject(null);
-                        openCheckoutForProduct(linkedProduct.id);
+                        openCheckoutForProduct(selectedProduct.id);
                       }}
-                      className="inline-flex items-center gap-1.5 px-gutter-lg py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-black hover:bg-dark-primary whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-extrabold hover:bg-dark-primary whitespace-nowrap cursor-pointer"
                     >
                       <span>خرید قالب و ثبت سفارش</span>
                       <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -272,6 +278,6 @@ export const SiteHome: React.FC = () => {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 };

@@ -1,9 +1,11 @@
-# DATABASE SETUP — ALIMODES / HOOD
+# DATABASE SETUP ? HOOD (Legacy / superseded)
 
-**Project:** ALIMODES  
-**Database:** PostgreSQL  
-**Migration file:** `server/migrations/001_initial.sql`  
-**Date:** 2026-12-17
+**Project:** HOOD
+**Database:** PostgreSQL (Supabase target)
+**Migration files:** `server/migrations/001_initial.sql`, `server/migrations/002_password_reset_tokens.sql`
+**Date:** 2026-12-18 (see `docs/HOOD_DATABASE_SETUP.md` for current production setup)
+
+> This document contains older local setup notes. For current HOOD production/Vercel/Supabase guidance and accurate migration/table counts, use `docs/HOOD_DATABASE_SETUP.md`.
 
 ---
 

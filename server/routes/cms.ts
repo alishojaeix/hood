@@ -9,7 +9,7 @@ router.get('/', cmsController.getAll);
 router.get('/section/:section', cmsController.getBySection);
 
 // Admin routes
-router.put('/', authenticate, authorize('super_admin', 'administrator', 'editor'), cmsController.update);
-router.put('/bulk', authenticate, authorize('super_admin', 'administrator', 'editor'), cmsController.bulkUpdate);
+router.put('/', authenticate, authorize('super_admin'), cmsController.update);
+router.put('/bulk', authenticate, authorize('super_admin'), cmsController.bulkUpdate);
 
 export default router;

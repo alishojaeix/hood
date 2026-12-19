@@ -8,6 +8,6 @@ const router = Router();
 router.get('/', paymentSettingsController.get);
 
 // Admin route
-router.put('/', authenticate, authorize('super_admin', 'administrator', 'editor'), paymentSettingsController.update);
+router.put('/', authenticate, authorize('super_admin'), paymentSettingsController.update);
 
 export default router;

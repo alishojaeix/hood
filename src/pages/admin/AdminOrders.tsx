@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { SafeImage } from '../../components/SafeImage';
 import { useStore } from '../../context/StoreContext';
@@ -16,6 +16,7 @@ export const AdminOrders: React.FC = () => {
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [shippingFilter, setShippingFilter] = useState('all');
   const [receiptModalOrder, setReceiptModalOrder] = useState<Order | null>(null);
+  const [actionBusyOrderId, setActionBusyOrderId] = useState<string | null>(null);
 
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -41,29 +42,77 @@ export const AdminOrders: React.FC = () => {
 
   const [noteDraft, setNoteDraft] = useState<string>(selectedOrder?.adminNote ?? '');
 
+  useEffect(() => {
+    if (orders.length === 0) {
+      if (selectedOrderId) setSelectedOrderId('');
+      return;
+    }
+    if (!orders.some((o) => o.id === selectedOrderId)) {
+      setSelectedOrderId(orders[0].id);
+    }
+  }, [orders, selectedOrderId]);
+
+  useEffect(() => {
+    if (selectedOrder) {
+      setNoteDraft(selectedOrder.adminNote);
+    }
+  }, [selectedOrder?.id]);
+
   const selectOrder = (ord: Order) => {
     setSelectedOrderId(ord.id);
     setNoteDraft(ord.adminNote);
   };
 
-  const handleApprove = (ord: Order) => {
-    updateOrder(ord.id, {
-      paymentStatus: 'paid',
-      orderStatus: 'completed',
-      shippingStatus: 'delivered',
-      adminNote: noteDraft || 'واریز تایید و فایل تحویل داده شد.',
-    });
-    notify(`واریز سفارش ${ord.id} تایید شد و وضعیت به تکمیل تغییر یافت.`, 'success');
+  const handleApprove = async (ord: Order): Promise<boolean> => {
+    if (actionBusyOrderId) return false;
+    setActionBusyOrderId(ord.id);
+    try {
+      const note = selectedOrder?.id === ord.id ? noteDraft : ord.adminNote;
+      await updateOrder(ord.id, {
+        paymentStatus: 'paid',
+        orderStatus: 'completed',
+        shippingStatus: 'delivered',
+        adminNote: note || 'واریز تایید و فایل تحویل داده شد.',
+      });
+      notify(`واریز سفارش ${ord.id} تایید شد و وضعیت به تکمیل تغییر یافت.`, 'success');
+      return true;
+    } catch (err: any) {
+      notify(err?.message || 'خطا در تایید سفارش', 'error');
+      return false;
+    } finally {
+      setActionBusyOrderId(null);
+    }
   };
 
-  const handleReject = (ord: Order) => {
-    updateOrder(ord.id, {
-      paymentStatus: 'pending',
-      orderStatus: 'cancelled',
-      shippingStatus: 'not_sent',
-      adminNote: noteDraft || 'رسید پرداخت مورد تایید قرار نگرفت.',
-    });
-    notify(`رسید سفارش ${ord.id} رد شد.`, 'error');
+  const handleReject = async (ord: Order): Promise<boolean> => {
+    if (actionBusyOrderId) return false;
+    setActionBusyOrderId(ord.id);
+    try {
+      const note = selectedOrder?.id === ord.id ? noteDraft : ord.adminNote;
+      await updateOrder(ord.id, {
+        paymentStatus: 'pending',
+        orderStatus: 'cancelled',
+        shippingStatus: 'not_sent',
+        adminNote: note || 'رسید پرداخت مورد تایید قرار نگرفت.',
+      });
+      notify(`رسید سفارش ${ord.id} رد شد.`, 'info');
+      return true;
+    } catch (err: any) {
+      notify(err?.message || 'خطا در رد رسید سفارش', 'error');
+      return false;
+    } finally {
+      setActionBusyOrderId(null);
+    }
+  };
+
+  const handleReceiptModalApprove = async (ord: Order) => {
+    const ok = await handleApprove(ord);
+    if (ok) setReceiptModalOrder(null);
+  };
+
+  const handleReceiptModalReject = async (ord: Order) => {
+    const ok = await handleReject(ord);
+    if (ok) setReceiptModalOrder(null);
   };
 
   const paymentLabel: Record<Order['paymentStatus'], { text: string; cls: string }> = {
@@ -354,15 +403,21 @@ export const AdminOrders: React.FC = () => {
             <div className="grid grid-cols-2 gap-gutter-sm">
               <button
                 type="button"
-                onClick={() => handleApprove(selectedOrder)}
-                className="py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                onClick={() => {
+                  void handleApprove(selectedOrder);
+                }}
+                disabled={actionBusyOrderId === selectedOrder.id}
+                className="py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer disabled:opacity-50"
               >
                 تایید واریز
               </button>
               <button
                 type="button"
-                onClick={() => handleReject(selectedOrder)}
-                className="py-gutter-sm rounded-md border border-light-error text-light-error font-label text-label-md cursor-pointer"
+                onClick={() => {
+                  void handleReject(selectedOrder);
+                }}
+                disabled={actionBusyOrderId === selectedOrder.id}
+                className="py-gutter-sm rounded-md border border-light-error text-light-error font-label text-label-md cursor-pointer disabled:opacity-50"
               >
                 رد رسید
               </button>
@@ -410,20 +465,20 @@ export const AdminOrders: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  handleApprove(receiptModalOrder);
-                  setReceiptModalOrder(null);
+                  void handleReceiptModalApprove(receiptModalOrder);
                 }}
-                className="py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
+                disabled={actionBusyOrderId === receiptModalOrder.id}
+                className="py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer disabled:opacity-50"
               >
                 تایید واریز
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  handleReject(receiptModalOrder);
-                  setReceiptModalOrder(null);
+                  void handleReceiptModalReject(receiptModalOrder);
                 }}
-                className="py-gutter-sm rounded-md border border-light-error text-light-error font-label text-label-md cursor-pointer"
+                disabled={actionBusyOrderId === receiptModalOrder.id}
+                className="py-gutter-sm rounded-md border border-light-error text-light-error font-label text-label-md cursor-pointer disabled:opacity-50"
               >
                 رد رسید
               </button>

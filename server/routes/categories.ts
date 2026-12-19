@@ -9,8 +9,8 @@ router.get('/', categoryController.getAll);
 router.get('/:id', categoryController.getById);
 
 // Admin routes
-router.post('/', authenticate, authorize('super_admin', 'administrator', 'editor'), categoryController.create);
-router.put('/:id', authenticate, authorize('super_admin', 'administrator', 'editor'), categoryController.update);
-router.delete('/:id', authenticate, authorize('super_admin', 'administrator'), categoryController.delete);
+router.post('/', authenticate, authorize('super_admin'), categoryController.create);
+router.put('/:id', authenticate, authorize('super_admin'), categoryController.update);
+router.delete('/:id', authenticate, authorize('super_admin'), categoryController.delete);
 
 export default router;

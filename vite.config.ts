@@ -41,10 +41,31 @@ export default defineConfig(() => {
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      // Do not modifyâ€”file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Single origin: port 3000 only, never fall back to another port.
+      port: 3000,
+      strictPort: true,
+      // Proxy /api requests to the Express backend on port 3001 so the browser
+      // only ever talks to one origin (http://localhost:3000). This avoids CORS
+      // issues and keeps cookie-based auth working same-origin.
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3001',
+          changeOrigin: true,
+          secure: false,
+          ws: false,
+          configure: (proxy, options) => {
+            proxy.on('proxyReq', (proxyReq, req, res) => {
+              // Forward the original host so the backend can log it if needed.
+              proxyReq.setHeader('x-forwarded-host', req.headers.host || '');
+              proxyReq.setHeader('x-forwarded-port', req.headers.host?.split(':')[1] || '3000');
+            });
+          },
+        },
+      },
     },
   };
 });

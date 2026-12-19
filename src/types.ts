@@ -6,6 +6,7 @@ export type RouteId =
   | 'site-contact'
   | 'site-cart'
   | 'site-checkout'
+  | 'site-login'
   | 'admin-dashboard'
   | 'admin-products'
   | 'admin-product-editor'

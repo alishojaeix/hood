@@ -1,8 +1,10 @@
 import { readFileSync, readdirSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { query, getClient } from './db';
 
-const MIGRATIONS_DIR = join(__dirname, '..', 'migrations');
+const currentDir = dirname(fileURLToPath(import.meta.url));
+const MIGRATIONS_DIR = join(currentDir, '..', 'migrations');
 
 /**
  * Advisory lock key for migration serialization.

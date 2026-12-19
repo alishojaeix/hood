@@ -14,9 +14,9 @@ router.post('/callback/:reference', paymentController.verifyPayment);
 router.get('/status/:orderId', paymentController.getPaymentStatus);
 
 // Admin - upload receipt
-router.post('/receipts/:orderId', authenticate, authorize('super_admin', 'administrator', 'editor'), paymentController.uploadReceipt);
+router.post('/receipts/:orderId', authenticate, authorize('super_admin'), paymentController.uploadReceipt);
 
 // Admin - verify/reject receipt
-router.post('/receipts/:receiptId/verify', authenticate, authorize('super_admin', 'administrator', 'editor'), paymentController.verifyReceipt);
+router.post('/receipts/:receiptId/verify', authenticate, authorize('super_admin'), paymentController.verifyReceipt);
 
 export default router;

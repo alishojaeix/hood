@@ -1,11 +1,12 @@
-# API CONTRACT — ALIMODES / HOOD
+# API CONTRACT — HOOD
 
-**Project:** ALIMODES  
-**Base URL:** `http://localhost:3001/api` (development)  
+**Project:** HOOD  
+**Base URL (local dev):** `http://localhost:3001/api`  
+**Base URL (Vercel production, recommended):** same-origin `/api`  
 **Protocol:** HTTPS in production  
-**Content-Type:** `application/json`  
-**Auth:** HttpOnly cookie (`sessionToken`) + optional `Authorization: Bearer <token>` header  
-**Date:** 2026-12-17
+**Content-Type:** `application/json` (except multipart uploads)  
+**Auth:** HttpOnly cookie (`sessionToken`) and/or `Authorization: Bearer <token>`  
+**Date:** 2026-12-18 (updated during production-readiness audit; verify against code before client generation)
 
 ---
 
@@ -56,25 +57,25 @@
 ## 2. AUTHENTICATION
 
 ### POST `/api/auth/register`
-Register a new user. Public role defaults to `editor`; cannot create `super_admin` or `administrator` via public registration.
-
-**Request:**
-```json
-{ "email": "string", "password": "string", "role?: "editor" }
-```
-
-**Response:** `201` — `{ "data": { "user": { "id", "email", "role" } } }`
-
-### POST `/api/auth/login`
-Authenticate and set HttpOnly `sessionToken` cookie. Rate limited (5 attempts / 15 min).
+Register a new user. Public self-registration always creates an `editor` (server ignores requested role).
 
 **Request:**
 ```json
 { "email": "string", "password": "string" }
 ```
 
-**Response:** `200` — `{ "data": { "user": { "id", "email", "role" } } }`  
-Cookie: `sessionToken` (HttpOnly, Secure in production, SameSite=Strict, 24h max-age)
+**Response:** `201` — `{ "data": { "user": { "id", "email", "role", "isActive" } } }`
+
+### POST `/api/auth/login`
+Authenticate and set HttpOnly `sessionToken` cookie. Rate limited.
+
+**Request:**
+```json
+{ "email": "string", "password": "string" }
+```
+
+**Response:** `200` — `{ "data": { "user": { "id", "email", "role", "isActive" } } }`  
+Cookie: `sessionToken` (HttpOnly, Secure in production, SameSite=Strict, Path=/, max-age from `SESSION_MAX_AGE_MS`)
 
 ### POST `/api/auth/logout`
 Clear session cookie.
@@ -86,6 +87,26 @@ Get current authenticated user. Requires valid session.
 
 **Response:** `200` — `{ "data": { "user": { "id", "email", "role" } } }`
 
+### POST `/api/auth/password-reset/request`
+Request password reset (generic response to prevent email enumeration).
+
+**Request:**
+```json
+{ "email": "string" }
+```
+
+**Response:** `200` — `{ "data": { "message": "If an account exists, a reset link has been sent" } }`
+
+### POST `/api/auth/password-reset/confirm`
+Confirm password reset.
+
+**Request:**
+```json
+{ "token": "string", "password": "string" }
+```
+
+**Response:** `200` — `{ "data": { "message": "Password has been reset successfully" } }`
+
 ---
 
 ## 3. PRODUCTS
@@ -93,34 +114,36 @@ Get current authenticated user. Requires valid session.
 ### GET `/api/products`
 List products with optional filters and pagination.
 
-**Query params:** `search`, `category`, `status` (published/draft/out_of_stock), `featured`, `bestseller`, `inStock`, `page`, `limit`
+**Auth behavior:** Public requests are limited to published products. If a non-admin requests a non-published `status`, API returns `403`. Admin/staff (authenticated) may query drafts/out-of-stock.
+
+**Query params:** `search`, `category` (category id/slug, mapped internally), `status` (`published`/`draft`/`out_of_stock`), `featured`, `bestseller`, `inStock`, `page`, `limit`
 
 **Response:** `200` — `{ "data": Product[], "total", "page", "limit", "totalPages" }`
 
 ### GET `/api/products/:id`
-Get single product by ID.
+Get single product by ID. Public can access published products only; admin/staff can access drafts.
 
-**Response:** `200` — `{ "data": Product }` or `404`
+**Response:** `200` — `{ "data": Product }` or `404` / `403`
 
 ### GET `/api/products/slug/:slug`
-Get single product by slug.
+Get single product by slug. Public can access published products only; admin/staff can access drafts.
 
-**Response:** `200` — `{ "data": Product }` or `404`
+**Response:** `200` — `{ "data": Product }` or `404` / `403`
 
 ### POST `/api/products`
-Create a product. Requires admin role (super_admin/administrator/editor).
+Create a product. Requires admin role (`super_admin`/`administrator`/`editor`).
 
-**Request:** Partial product fields (name, model, sku, slug, priceCents, stock, status, categoryId, etc.)
+**Request:** Product fields (frontend-compatible camelCase and backend snake_case aliases accepted). `name`, `sku`, `slug` are required. `price` is in regular currency units (mapped to cents server-side).
 
 **Response:** `201` — `{ "data": Product }` or `400`
 
 ### PUT `/api/products/:id`
-Update a product. Requires admin role.
+Update a product. Requires admin role (`super_admin`/`administrator`/`editor`).
 
 **Response:** `200` — `{ "data": Product }` or `404`/`400`
 
 ### DELETE `/api/products/:id`
-Delete a product. Requires super_admin or administrator.
+Delete a product. Requires `super_admin` or `administrator`.
 
 **Response:** `200` — `{ "data": { "message": "Product deleted" } }` or `404`
 
@@ -274,7 +297,7 @@ Block/unblock customer. Requires super_admin/administrator.
 ## 8. DISCOUNTS
 
 ### GET `/api/discounts`
-List discount codes. Active only for public; all for admin.
+List discount codes. Current implementation returns discount records (route exists publicly as `/api/discounts/active` and admin `/api/discounts` also uses the same handler).
 
 **Response:** `200` — `{ "data": DiscountCode[] }`
 
@@ -284,7 +307,9 @@ Get single discount. Requires admin role.
 **Response:** `200` — `{ "data": DiscountCode }` or `404`
 
 ### POST `/api/discounts`
-Create discount code. Requires admin role.
+Create discount code. Requires admin role (`super_admin`/`administrator`/`editor`).
+
+**Date fields:** `startDate` / `endDate` (or snake_case aliases) accept Gregorian ISO date strings (`YYYY-MM-DD`). Non-Gregorian date strings are ignored/stored as null.
 
 **Response:** `201` — `{ "data": DiscountCode }` or `400`
 
@@ -294,7 +319,7 @@ Update discount code. Requires admin role.
 **Response:** `200` — `{ "data": DiscountCode }` or `404`/`400`
 
 ### DELETE `/api/discounts/:id`
-Delete discount code. Requires super_admin/administrator.
+Delete discount code. Requires `super_admin`/`administrator`.
 
 **Response:** `200` — `{ "data": { "message": "Discount deleted" } }` or `404`
 
@@ -385,14 +410,38 @@ List inquiries. Requires admin/support role.
 
 ## 13. HEALTH CHECK
 
-### GET `/health`
+### GET `/api/health` (also `/health`)
 Server health endpoint.
 
-**Response:** `200` — `{ "status": "ok", "timestamp": "ISO string" }`
+**Response:** `200` when DB connected, `503` when degraded.
+```json
+{
+  "status": "ok|degraded",
+  "timestamp": "ISO string",
+  "database": "connected|disconnected|unknown",
+  "migrations": [/* migration status */] | null
+}
+```
+
+## 14. UPLOADS (Current Implementation)
+
+> Production note: local disk uploads are ephemeral on Vercel. No durable object storage integration is configured yet.
+
+### POST `/api/uploads/product-image`
+Upload a product image (admin/editor roles). Multipart form field: `image`.
+
+### POST `/api/uploads/receipt`
+Upload a payment receipt (admin/staff roles). Multipart form fields include `receipt` and `orderId`. **Not a public customer endpoint.**
+
+### GET `/api/uploads/receipts/:id`
+Get receipt metadata (admin/staff roles).
+
+### DELETE `/api/uploads/receipts/:id`
+Delete receipt metadata/file record (super_admin/administrator).
 
 ---
 
-## 14. DATA TYPES
+## 15. DATA TYPES
 
 ### Product
 | Field | Type | Notes |
@@ -490,7 +539,7 @@ Server health endpoint.
 
 ---
 
-## 15. AUTHORIZATION MATRIX
+## 16. AUTHORIZATION MATRIX
 
 | Endpoint | Public | Support | Editor | Administrator | Super Admin |
 |----------|--------|---------|--------|---------------|-------------|

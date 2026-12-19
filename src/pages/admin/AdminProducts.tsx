@@ -24,6 +24,8 @@ export const AdminProducts: React.FC = () => {
   const [sortFilter, setSortFilter] = useState('newest');
   const [bulkAction, setBulkAction] = useState<'' | 'publish' | 'draft' | 'delete'>('');
   const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -54,14 +56,35 @@ export const AdminProducts: React.FC = () => {
   const selectedCount = products.filter((p) => p.selected).length;
   const allSelected = products.length > 0 && selectedCount === products.length;
 
-  const handleBulkApply = () => {
+  const handleBulkApply = async () => {
     if (!bulkAction || selectedCount === 0) {
       notify('حداقل یک محصول و یک عملیات گروهی را انتخاب کنید.', 'info');
       return;
     }
-    applyBulkProductAction(bulkAction);
-    notify('عملیات گروهی با موفقیت اعمال شد.', 'success');
-    setBulkAction('');
+    if (bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      await applyBulkProductAction(bulkAction);
+      notify('عملیات گروهی با موفقیت اعمال شد.', 'success');
+      setBulkAction('');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در اجرای عملیات گروهی', 'error');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleDelete = async (product: Product) => {
+    if (deletingId) return;
+    setDeletingId(product.id);
+    try {
+      await deleteProduct(product.id);
+      // deleteProduct reports success/error via notify.
+    } catch {
+      // Error already notified by deleteProduct.
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const renderStatusPill = (product: Product) => {
@@ -187,10 +210,13 @@ export const AdminProducts: React.FC = () => {
             </select>
             <button
               type="button"
-              onClick={handleBulkApply}
-              className="px-gutter-md py-1 rounded-md bg-light-surface-container-high font-label text-label-md text-light-on-surface hover:bg-light-surface-container-highest cursor-pointer"
+              onClick={() => {
+                void handleBulkApply();
+              }}
+              disabled={bulkBusy}
+              className="px-gutter-md py-1 rounded-md bg-light-surface-container-high font-label text-label-md text-light-on-surface hover:bg-light-surface-container-highest cursor-pointer disabled:opacity-50"
             >
-              اعمال
+              {bulkBusy ? 'در حال اعمال...' : 'اعمال'}
             </button>
           </div>
           <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
@@ -325,11 +351,11 @@ export const AdminProducts: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            deleteProduct(product.id);
-                            notify(`محصول «${product.name}» حذف شد.`, 'info');
+                            void handleDelete(product);
                           }}
+                          disabled={deletingId === product.id}
                           aria-label="حذف"
-                          className="w-8 h-8 rounded-md hover:bg-light-error-container/50 flex items-center justify-center text-light-error cursor-pointer"
+                          className="w-8 h-8 rounded-md hover:bg-light-error-container/50 flex items-center justify-center text-light-error cursor-pointer disabled:opacity-50"
                         >
                           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
                             delete
@@ -380,10 +406,13 @@ export const AdminProducts: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => deleteProduct(product.id)}
-                className="font-label text-label-md text-light-error cursor-pointer"
+                onClick={() => {
+                  void handleDelete(product);
+                }}
+                disabled={deletingId === product.id}
+                className="font-label text-label-md text-light-error cursor-pointer disabled:opacity-50"
               >
-                حذف
+                {deletingId === product.id ? 'در حال حذف...' : 'حذف'}
               </button>
             </div>
           </article>

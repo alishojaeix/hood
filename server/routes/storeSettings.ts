@@ -8,7 +8,7 @@ const router = Router();
 router.get('/', storeSettingsController.getAll);
 
 // Admin routes
-router.put('/', authenticate, authorize('super_admin', 'administrator', 'editor'), storeSettingsController.update);
-router.put('/bulk', authenticate, authorize('super_admin', 'administrator', 'editor'), storeSettingsController.bulkUpdate);
+router.put('/', authenticate, authorize('super_admin'), storeSettingsController.update);
+router.put('/bulk', authenticate, authorize('super_admin'), storeSettingsController.bulkUpdate);
 
 export default router;

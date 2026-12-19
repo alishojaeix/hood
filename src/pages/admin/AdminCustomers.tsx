@@ -9,6 +9,8 @@ export const AdminCustomers: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string>(customers[0]?.id ?? '');
   const [noteDraft, setNoteDraft] = useState<string>(customers[0]?.adminNote ?? '');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [togglingBlock, setTogglingBlock] = useState(false);
 
   const filtered = customers.filter((c) => {
     const q = search.trim().toLowerCase();
@@ -56,23 +58,37 @@ export const AdminCustomers: React.FC = () => {
     );
   };
 
-  const handleSaveProfile = () => {
-    if (!selectedCustomer) return;
-    updateCustomer(selectedCustomer.id, { adminNote: noteDraft });
-    notify(`پروفایل ${selectedCustomer.name} ذخیره شد.`, 'success');
+  const handleSaveProfile = async () => {
+    if (!selectedCustomer || savingProfile) return;
+    setSavingProfile(true);
+    try {
+      await updateCustomer(selectedCustomer.id, { adminNote: noteDraft });
+      notify(`پروفایل ${selectedCustomer.name} ذخیره شد.`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'خطا در ذخیره پروفایل مشتری', 'error');
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handleToggleBlock = () => {
-    if (!selectedCustomer) return;
+  const handleToggleBlock = async () => {
+    if (!selectedCustomer || togglingBlock) return;
     const nextStatus: Customer['status'] =
       selectedCustomer.status === 'blocked' ? 'active' : 'blocked';
-    updateCustomer(selectedCustomer.id, { status: nextStatus });
-    notify(
-      nextStatus === 'blocked'
-        ? `حساب ${selectedCustomer.name} مسدود شد.`
-        : `حساب ${selectedCustomer.name} مجدداً فعال شد.`,
-      nextStatus === 'blocked' ? 'info' : 'success'
-    );
+    setTogglingBlock(true);
+    try {
+      await updateCustomer(selectedCustomer.id, { status: nextStatus });
+      notify(
+        nextStatus === 'blocked'
+          ? `حساب ${selectedCustomer.name} مسدود شد.`
+          : `حساب ${selectedCustomer.name} مجدداً فعال شد.`,
+        nextStatus === 'blocked' ? 'info' : 'success'
+      );
+    } catch (err: any) {
+      notify(err?.message || 'خطا در تغییر وضعیت مشتری', 'error');
+    } finally {
+      setTogglingBlock(false);
+    }
   };
 
   return (
@@ -284,15 +300,21 @@ export const AdminCustomers: React.FC = () => {
             <div className="flex items-center gap-gutter-sm">
               <button
                 type="button"
-                onClick={handleSaveProfile}
-                className="flex-1 py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+                onClick={() => {
+                  void handleSaveProfile();
+                }}
+                disabled={savingProfile}
+                className="flex-1 py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer disabled:opacity-50"
               >
-                ذخیره پروفایل
+                {savingProfile ? 'در حال ذخیره...' : 'ذخیره پروفایل'}
               </button>
               <button
                 type="button"
-                onClick={handleToggleBlock}
-                className={`px-gutter-md py-gutter-sm rounded-md border font-label text-label-md cursor-pointer transition-colors ${
+                onClick={() => {
+                  void handleToggleBlock();
+                }}
+                disabled={togglingBlock}
+                className={`px-gutter-md py-gutter-sm rounded-md border font-label text-label-md cursor-pointer transition-colors disabled:opacity-50 ${
                   selectedCustomer.status === 'blocked'
                     ? 'border-success text-success hover:bg-success-container/30'
                     : 'border-light-error text-light-error hover:bg-light-error-container/30'

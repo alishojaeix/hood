@@ -8,6 +8,7 @@ import { SiteWork } from './pages/site/SiteWork';
 import { SiteAbout } from './pages/site/SiteAbout';
 import { SiteServices } from './pages/site/SiteServices';
 import { SiteContact } from './pages/site/SiteContact';
+import { SiteLogin } from './pages/site/SiteLogin';
 import { SiteCheckout } from './pages/site/SiteCheckout';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminProducts } from './pages/admin/AdminProducts';
@@ -98,6 +99,8 @@ const AppRouter: React.FC = () => {
             <SiteContact />
           </PublicLayout>
         );
+      case 'site-login':
+        return <SiteLogin />;
       case 'site-cart':
       case 'site-checkout':
         return (
@@ -157,10 +160,10 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <StoreProvider>
         <AppRouter />
-      </AuthProvider>
-    </StoreProvider>
+      </StoreProvider>
+    </AuthProvider>
   );
 }

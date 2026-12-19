@@ -1,74 +1,36 @@
-# ENVIRONMENT VARIABLES — ALIMODES / HOOD
+# ENVIRONMENT VARIABLES — HOOD
 
-**Project:** ALIMODES  
-**Date:** 2026-12-17
+**Project:** HOOD  
+**Date:** 2026-12-18 (updated for production-readiness audit)
 
----
+This file is a quick reference. The detailed source-of-truth doc is `docs/HOOD_ENVIRONMENT_VARIABLES.md`.
 
-## 1. BACKEND (.env in server/)
+## Backend (required)
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | — | PostgreSQL connection string |
-| `SESSION_SECRET` | Yes | — | JWT signing secret (min 64 chars random) |
-| `PORT` | No | 3001 | Backend server port |
-| `NODE_ENV` | No | development | Environment (development/production) |
-| `BCRYPT_COST` | No | 12 | bcrypt cost factor |
-| `CORS_ORIGIN` | No | http://localhost:3000 | Frontend origin for CORS |
-| `FRONTEND_URL` | No | http://localhost:3000 | Frontend URL (for reset links) |
-| `UPLOAD_MAX_SIZE_MB` | No | 5 | Max file upload size in MB |
-| `UPLOAD_DIR` | No | ./server/uploads | Upload directory |
-| `RATE_LIMIT_WINDOW_MS` | No | 900000 | Rate limit window (ms) |
-| `RATE_LIMIT_MAX` | No | 100 | Global rate limit max |
-| `AUTH_RATE_LIMIT_MAX` | No | 5 | Auth rate limit max |
+- `DATABASE_URL` — PostgreSQL/Supabase connection string (**secret**)
+- `SESSION_SECRET` — JWT/session signing secret (**secret**)
 
-## 2. FRONTEND (.env in root)
+## Backend (common optional)
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `VITE_API_URL` | No | http://localhost:3001/api | Backend API base URL |
+- `PORT` (default `3001`)
+- `NODE_ENV` (`development`/`production`; Vercel sets production)
+- `SESSION_MAX_AGE_MS` (default `86400000`)
+- `BCRYPT_COST` (default `12`)
+- `CORS_ORIGIN` (dev default `http://localhost:3000`; prod can use explicit domain or Vercel URL fallback)
+- `FRONTEND_URL` (used for reset links; same recommendation as CORS origin)
+- `UPLOAD_MAX_SIZE_MB` (default `5`)
+- `UPLOAD_DIR` (local default `./server/uploads`; Vercel default `/tmp/hood-uploads`, ephemeral)
+- `DB_POOL_MAX` (Vercel default `1`, otherwise `5`)
+- `RATE_LIMIT_WINDOW_MS` (default `900000`)
+- `RATE_LIMIT_MAX` (default `100`)
+- `AUTH_RATE_LIMIT_MAX` (default `5`)
 
-## 3. EXAMPLE (.env.example)
+## Frontend
 
-Backend (`server/.env.example`):
-```
-DATABASE_URL="postgresql://user:password@host:port/database"
-SESSION_SECRET="your-64-char-random-secret"
-NODE_ENV=development
-PORT=3001
-CORS_ORIGIN=http://localhost:3000
-FRONTEND_URL=http://localhost:3000
-```
+- `VITE_API_URL` (optional). Dev default `http://localhost:3001/api`; production defaults to `/api` when unset. For Vercel same-origin deployment, leave unset or set `/api`.
 
-Frontend (`.env.example`):
-```
-VITE_API_URL=http://localhost:3001/api
-```
+## Security rules
 
-## 4. SECRET GENERATION
-
-```bash
-# Generate SESSION_SECRET
-openssl rand -base64 64
-
-# Generate DATABASE_URL (provided by your PostgreSQL host)
-# Format: postgresql://user:password@host:port/database?sslmode=require
-```
-
-## 5. SECURITY RULES
-
-- **Never** commit `.env` to version control (gitignored)
-- **Never** paste secrets into chat or logs
-- **Never** hardcode production credentials in source code
-- **Use** `.env.example` with placeholder values only
-- **Rotate** `SESSION_SECRET` if compromised
-
-## 6. PRODUCTION CHECKLIST
-
-- [ ] `DATABASE_URL` points to production database
-- [ ] `SESSION_SECRET` is strong and random (64+ chars)
-- [ ] `NODE_ENV=production`
-- [ ] `CORS_ORIGIN` matches production frontend URL
-- [ ] `FRONTEND_URL` matches production frontend URL
-- [ ] HTTPS is enabled
-- [ ] Database has SSL enabled
+- Never commit `.env` files or secrets.
+- Never put `DATABASE_URL` / `SESSION_SECRET` in `VITE_*` variables.
+- Configure real secrets only in Vercel/local env files.

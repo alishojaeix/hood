@@ -1,7 +1,9 @@
-import express, { Application } from 'express';
+import express, { Application, Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { config } from './config';
 import { globalRateLimiter } from './middleware/rateLimiter';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
@@ -23,16 +25,20 @@ import uploadRoutes from './routes/uploads';
 export function createApp(): Application {
   const app = express();
 
+  // Behind Vercel / reverse proxies, trust the first proxy hop so req.ip and
+  // rate limiting use the real client address.
+  app.set('trust proxy', 1);
+
   // Security headers
   app.use(helmet());
 
-  // CORS
+  // CORS (same-origin requests do not require CORS; this covers configured origins)
   app.use(
     cors({
       origin: config.corsOrigin,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
     })
   );
 
@@ -46,8 +52,8 @@ export function createApp(): Application {
   // Global rate limiting
   app.use(globalRateLimiter);
 
-  // Health check
-  app.get('/health', async (_req, res) => {
+  // Health check (both root and under /api for Vercel rewrites)
+  const healthHandler = async (_req: Request, res: Response) => {
     let dbStatus = 'unknown';
     let migrationStatus: any = null;
 
@@ -64,13 +70,15 @@ export function createApp(): Application {
       migrationStatus = null;
     }
 
-    res.json({
+    res.status(dbStatus === 'connected' ? 200 : 503).json({
       status: dbStatus === 'connected' ? 'ok' : 'degraded',
       timestamp: new Date().toISOString(),
       database: dbStatus,
       migrations: migrationStatus,
     });
-  });
+  };
+  app.get('/health', healthHandler);
+  app.get('/api/health', healthHandler);
 
   // Static file serving for uploaded product images (public)
   app.use('/uploads', express.static(config.uploadDir));
@@ -116,6 +124,19 @@ export function startServer(app: Application): void {
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+}
+
+// Start the HTTP server only when this file is executed directly
+// (e.g. `npm run server:dev` via tsx). Importing createApp from the Vercel
+// serverless entry point or tests must not open a listening socket.
+const isDirectRun =
+  typeof process !== 'undefined' &&
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]).toLowerCase() ===
+    fileURLToPath(import.meta.url).toLowerCase();
+
+if (isDirectRun) {
+  startServer(createApp());
 }
 
 export { config };

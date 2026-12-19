@@ -11,8 +11,8 @@ router.post('/', orderController.create);
 router.get('/number/:orderNumber', orderController.getByOrderNumber);
 
 // Admin routes
-router.get('/', authenticate, authorize('super_admin', 'administrator', 'editor', 'support'), orderController.getAll);
-router.get('/:id', authenticate, authorize('super_admin', 'administrator', 'editor', 'support'), orderController.getById);
-router.patch('/:id/status', authenticate, authorize('super_admin', 'administrator', 'editor'), orderController.updateStatus);
+router.get('/', authenticate, authorize('super_admin'), orderController.getAll);
+router.get('/:id', authenticate, authorize('super_admin'), orderController.getById);
+router.patch('/:id/status', authenticate, authorize('super_admin'), orderController.updateStatus);
 
 export default router;
