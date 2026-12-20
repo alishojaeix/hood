@@ -11,3 +11,5 @@ server.js
 # Local database dumps and verified pre-migration backups must never be committed
 backups/
 .tmp_vercel_sim/
+# Throwaway diagnostic/probe scripts created during investigations
+scripts/_*

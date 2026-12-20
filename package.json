@@ -14,7 +14,8 @@
     "db:migrate:status": "tsx -e \"import { getMigrationStatus } from './server/utils/migrationRunner'; getMigrationStatus().then((status) => { status.forEach((m) => console.log((m.applied ? '[APPLIED] ' : '[PENDING] ') + m.version)); process.exit(0); }).catch((e) => { console.error('Status check failed:', e.message); process.exit(1); })\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "admin:password-reset": "node scripts/reset-super-admin-password.cjs"
+    "admin:password-reset": "node scripts/reset-super-admin-password.cjs",
+    "admin:password-reset:production": "node scripts/reset-super-admin-password-production.cjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
