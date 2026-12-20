@@ -32,6 +32,9 @@ Backend dev server: `http://localhost:3001` (`/api/health`)
 
 ## Production (GitHub -> Vercel -> Supabase)
 
+- Production URL: **https://hood-gilt.vercel.app** (Vercel alias of the `alishojaeixs-projects/hood` project, `main` branch).
+- Admin panel: https://hood-gilt.vercel.app/login (dashboard at `/admin`).
+- API health check: https://hood-gilt.vercel.app/api/health.
 - Recommended deployment is a single Vercel project: Vite frontend + Express API function (`api/index.ts`) with same-origin `/api` rewrites (see `vercel.json`).
 - Configure required env vars in Vercel Project Settings (never in source): `DATABASE_URL`, `SESSION_SECRET`, and production URLs as needed.
 - Do not put database credentials or `SESSION_SECRET` in `VITE_*` variables.
