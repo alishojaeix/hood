@@ -1,6 +1,6 @@
 import { PoolClient, QueryResult } from 'pg';
-import { query } from '../utils/db';
-import { toCamelCaseObject, toSnakeCase } from '../utils/caseMapper';
+import { query } from '../utils/db.js';
+import { toCamelCaseObject, toSnakeCase } from '../utils/caseMapper.js';
 
 export abstract class BaseRepository<T> {
   protected tableName: string;

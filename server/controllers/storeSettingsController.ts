@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { query, transaction } from '../utils/db';
-import { mapStoreSettingsToApi } from '../utils/apiMappers';
+import { query, transaction } from '../utils/db.js';
+import { mapStoreSettingsToApi } from '../utils/apiMappers.js';
 
 function serializeSettingValue(value: unknown): string {
   if (value === undefined || value === null) return '';

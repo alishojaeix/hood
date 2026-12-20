@@ -1,11 +1,11 @@
 import * as bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { query } from '../utils/db';
-import { config } from '../config';
-import { UserRepository } from '../repositories/userRepository';
-import { UserRole } from '../types';
-import { passwordResetTokenRepository } from '../repositories/passwordResetTokenRepository';
-import { emailService } from '../services/emailService';
+import { query } from '../utils/db.js';
+import { config } from '../config/index.js';
+import { UserRepository } from '../repositories/userRepository.js';
+import { UserRole } from '../types/index.js';
+import { passwordResetTokenRepository } from '../repositories/passwordResetTokenRepository.js';
+import { emailService } from '../services/emailService.js';
 
 const userRepository = new UserRepository();
 
@@ -102,6 +102,12 @@ export class AuthService {
       throw new Error('Invalid credentials');
     }
 
+    // Public email/password login is for customer accounts. Staff and the
+    // owner must authenticate through the username-based admin login flow.
+    if (user.role !== 'customer') {
+      throw new Error('Invalid credentials');
+    }
+
     // Increment session version to invalidate any previous tokens
     await this.incrementSessionVersion(user.id);
 
@@ -116,7 +122,11 @@ export class AuthService {
     return { user: userWithoutHash, tokens };
   }
 
-  async loginByUsername(username: string, password: string) {
+  async loginByUsername(
+    username: string,
+    password: string,
+    requiredRole?: UserRole
+  ) {
     const user = await userRepository.findByUsername(username);
     if (!user) {
       throw new Error('Invalid credentials');
@@ -129,6 +139,18 @@ export class AuthService {
     const isValid = await this.comparePassword(password, user.passwordHash);
     if (!isValid) {
       throw new Error('Invalid credentials');
+    }
+
+    // Validate the required role BEFORE rotating session_version or issuing
+    // tokens, so a non-admin account cannot mutate its session state here.
+    if (requiredRole && user.role !== requiredRole) {
+      const error = new Error('Admin access required: super_admin role') as Error & {
+        statusCode?: number;
+        code?: string;
+      };
+      error.statusCode = 403;
+      error.code = 'INSUFFICIENT_PERMISSIONS';
+      throw error;
     }
 
     // Increment session version to invalidate any previous tokens

@@ -1,4 +1,4 @@
-import { config } from '../config';
+import { config } from '../config/index.js';
 
 export interface EmailService {
   sendPasswordReset(email: string, resetUrl: string): Promise<void>;

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
-import { query } from '../utils/db';
-import { mapDiscountToApi } from '../utils/apiMappers';
+import { query } from '../utils/db.js';
+import { mapDiscountToApi } from '../utils/apiMappers.js';
+import { normalizeIsoDate } from '../utils/dateNormalizer.js';
 
 function pickDefined(source: Record<string, any>, keys: string[]): unknown {
   for (const key of keys) {
@@ -16,19 +17,10 @@ function toCentsOrNull(value: unknown): number | null {
   return Math.round(n * 100);
 }
 
-function normalizeDate(value: unknown): string | null {
-  if (value === null || value === undefined || value === '') return null;
-  const str = String(value).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-    const d = new Date(str);
-    return Number.isNaN(d.getTime()) ? null : str.slice(0, 10);
-  }
-  const parsed = new Date(str);
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().slice(0, 10);
-  }
-  // Non-Gregorian strings (e.g. Jalali UI dates) cannot be stored in a DATE column.
-  return null;
+export function normalizeDate(value: unknown): string | null {
+  // Non-Gregorian strings (e.g. Jalali dates) and invalid calendar dates
+  // cannot be stored in a DATE column; normalizeIsoDate returns null for them.
+  return normalizeIsoDate(value);
 }
 
 function normalizeUsageLimit(value: unknown): number | null {

@@ -147,7 +147,7 @@ const AppRouter: React.FC = () => {
   return (
     <>
       {isAdminRoute ? (
-        <ProtectedRoute allowedRoles={['super_admin', 'administrator', 'editor', 'support']}>
+        <ProtectedRoute allowedRoles={['super_admin']}>
           {renderAdminPage()}
         </ProtectedRoute>
       ) : (

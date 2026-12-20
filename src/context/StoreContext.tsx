@@ -27,16 +27,12 @@ import {
   inquiryApi,
 } from '../services/api';
 import {
-  INITIAL_CATEGORIES,
   INITIAL_CMS,
-  INITIAL_CUSTOMERS,
-  INITIAL_DISCOUNTS,
-  INITIAL_ORDERS,
   INITIAL_PAYMENT_SETTINGS,
-  INITIAL_PRODUCTS,
   INITIAL_PROJECTS,
   INITIAL_STORE_SETTINGS,
 } from '../data/seedData';
+import { toFriendlyPersianMessage, extractApiError } from '../utils/apiErrors';
 
 interface ToastMessage {
   id: number;
@@ -65,6 +61,7 @@ interface StoreContextValue {
   projects: PortfolioProject[];
   products: Product[];
   productsStatus: ServerStateStatus;
+  retryProducts: () => Promise<void>;
   saveProduct: (product: Product) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
   toggleProductSelected: (id: string) => void;
@@ -72,30 +69,38 @@ interface StoreContextValue {
   applyBulkProductAction: (action: 'publish' | 'draft' | 'delete') => Promise<void>;
   categories: Category[];
   categoriesStatus: ServerStateStatus;
+  retryCategories: () => Promise<void>;
   saveCategory: (cat: Category) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
   toggleCategoryActive: (id: string) => Promise<void>;
   orders: Order[];
   ordersStatus: ServerStateStatus;
+  retryOrders: () => Promise<void>;
   createOrder: (order: Omit<Order, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Order | null>;
   updateOrder: (orderId: string, patch: Partial<Order>) => Promise<void>;
   customers: Customer[];
   customersStatus: ServerStateStatus;
+  retryCustomers: () => Promise<void>;
   updateCustomer: (id: string, patch: Partial<Customer>) => Promise<void>;
   discounts: DiscountCode[];
   discountsStatus: ServerStateStatus;
+  retryDiscounts: () => Promise<void>;
   saveDiscount: (discount: DiscountCode) => Promise<void>;
   cms: CMSData;
   cmsStatus: ServerStateStatus;
+  retryCms: () => Promise<void>;
   updateCms: (patch: Partial<CMSData>) => Promise<void>;
   paymentSettings: PaymentSettings;
   paymentSettingsStatus: ServerStateStatus;
+  retryPaymentSettings: () => Promise<void>;
   updatePaymentSettings: (patch: Partial<PaymentSettings>) => Promise<void>;
   storeSettings: StoreSettings;
   storeSettingsStatus: ServerStateStatus;
+  retryStoreSettings: () => Promise<void>;
   updateStoreSettings: (patch: Partial<StoreSettings>) => Promise<void>;
   inquiries: Inquiry[];
   inquiriesStatus: ServerStateStatus;
+  retryInquiries: () => Promise<void>;
   addInquiry: (inq: Omit<Inquiry, 'id' | 'createdAt'>) => Promise<void>;
   pendingOrdersCount: number;
   toasts: ToastMessage[];
@@ -103,14 +108,10 @@ interface StoreContextValue {
   settingsSectionAnchor: string | null;
   setSettingsSectionAnchor: (anchor: string | null) => void;
   refreshAll: () => Promise<void>;
+  isStaff: boolean;
 }
 
 const STORAGE_KEY = 'alimodes_app_state_v2';
-
-const DEFAULT_CART: CartItem[] = [
-  { productId: 'prod-1', quantity: 1 },
-  { productId: 'prod-2', quantity: 1 },
-];
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
@@ -128,7 +129,7 @@ function loadCartFromStorage(): CartItem[] {
   } catch {
     // ignore corrupted local storage
   }
-  return DEFAULT_CART;
+  return [];
 }
 
 const ROUTE_PATHS: Record<RouteId, string> = {
@@ -185,9 +186,7 @@ function initialRoute(): RouteId {
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isLoading: authLoading } = useAuth();
-  const isStaff = Boolean(
-    user && ['super_admin', 'administrator', 'editor', 'support'].includes(user.role)
-  );
+  const isStaff = user?.role === 'super_admin';
 
   const [route, setRoute] = useState<RouteId>(initialRoute);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -196,17 +195,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [projects] = useState<PortfolioProject[]>(INITIAL_PROJECTS);
 
-  // Server state
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  // Server state — admin datasets start EMPTY (not seeded) so no fake data is shown.
+  const [products, setProducts] = useState<Product[]>([]);
   const [productsStatus, setProductsStatus] = useState<ServerStateStatus>({ loading: true, error: null });
-  const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesStatus, setCategoriesStatus] = useState<ServerStateStatus>({ loading: true, error: null });
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [ordersStatus, setOrdersStatus] = useState<ServerStateStatus>({ loading: true, error: null });
-  const [customers, setCustomers] = useState<Customer[]>(INITIAL_CUSTOMERS);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [customersStatus, setCustomersStatus] = useState<ServerStateStatus>({ loading: true, error: null });
-  const [discounts, setDiscounts] = useState<DiscountCode[]>(INITIAL_DISCOUNTS);
+  const [discounts, setDiscounts] = useState<DiscountCode[]>([]);
   const [discountsStatus, setDiscountsStatus] = useState<ServerStateStatus>({ loading: true, error: null });
+
+  // Public-safe defaults for CMS / payment / store settings so the storefront
+  // can render meaningful defaults, but admin sees real loaded state.
   const [cms, setCms] = useState<CMSData>(INITIAL_CMS);
   const [cmsStatus, setCmsStatus] = useState<ServerStateStatus>({ loading: true, error: null });
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(INITIAL_PAYMENT_SETTINGS);
@@ -256,15 +258,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const fetchProducts = useCallback(async () => {
     setProductsStatus({ loading: true, error: null });
     try {
-      // Staff can see drafts/out-of-stock products; public visitors only see published ones.
       const params: Record<string, string | number | boolean> = isStaff
         ? { page: 1, limit: 100 }
         : { status: 'published', page: 1, limit: 100 };
       const result = await productApi.getAll(params);
       setProducts(result.data);
       setProductsStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setProductsStatus({ loading: false, error: err.message || 'Failed to load products' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setProductsStatus({ loading: false, error: message || 'خطا در بارگذاری محصولات' });
     }
   }, [isStaff]);
 
@@ -274,8 +276,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await categoryApi.getAll();
       setCategories(result.data);
       setCategoriesStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setCategoriesStatus({ loading: false, error: err.message || 'Failed to load categories' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setCategoriesStatus({ loading: false, error: message || 'خطا در بارگذاری دسته‌بندی‌ها' });
     }
   }, []);
 
@@ -285,8 +288,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await orderApi.getAll({ page: 1, limit: 100 });
       setOrders(result.data);
       setOrdersStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setOrdersStatus({ loading: false, error: err.message || 'Failed to load orders' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setOrdersStatus({ loading: false, error: message || 'خطا در بارگذاری سفارش‌ها' });
     }
   }, []);
 
@@ -296,21 +300,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await customerApi.getAll({ page: 1, limit: 100 });
       setCustomers(result.data);
       setCustomersStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setCustomersStatus({ loading: false, error: err.message || 'Failed to load customers' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setCustomersStatus({ loading: false, error: message || 'خطا در بارگذاری مشتریان' });
     }
   }, []);
 
   const fetchDiscounts = useCallback(async () => {
     setDiscountsStatus({ loading: true, error: null });
     try {
-      const result = await discountApi.getAll();
+      const result = isStaff ? await discountApi.getAll() : await discountApi.getActive();
       setDiscounts(result.data);
       setDiscountsStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setDiscountsStatus({ loading: false, error: err.message || 'Failed to load discounts' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setDiscountsStatus({ loading: false, error: message || 'خطا در بارگذاری کدهای تخفیف' });
     }
-  }, []);
+  }, [isStaff]);
 
   const fetchCms = useCallback(async () => {
     setCmsStatus({ loading: true, error: null });
@@ -340,8 +346,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       setCms({ ...INITIAL_CMS, ...next });
       setCmsStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setCmsStatus({ loading: false, error: err.message || 'Failed to load CMS content' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setCmsStatus({ loading: false, error: message || 'خطا در بارگذاری محتوای سایت' });
     }
   }, []);
 
@@ -351,8 +358,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await paymentSettingsApi.get();
       setPaymentSettings(result.data ?? INITIAL_PAYMENT_SETTINGS);
       setPaymentSettingsStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setPaymentSettingsStatus({ loading: false, error: err.message || 'Failed to load payment settings' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setPaymentSettingsStatus({ loading: false, error: message || 'خطا در بارگذاری تنظیمات پرداخت' });
     }
   }, []);
 
@@ -362,8 +370,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await storeSettingsApi.getAll();
       setStoreSettings({ ...INITIAL_STORE_SETTINGS, ...(result.data ?? {}) });
       setStoreSettingsStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setStoreSettingsStatus({ loading: false, error: err.message || 'Failed to load store settings' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setStoreSettingsStatus({ loading: false, error: message || 'خطا در بارگذاری تنظیمات فروشگاه' });
     }
   }, []);
 
@@ -373,8 +382,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await inquiryApi.getAll();
       setInquiries(result.data);
       setInquiriesStatus({ loading: false, error: null });
-    } catch (err: any) {
-      setInquiriesStatus({ loading: false, error: err.message || 'Failed to load inquiries' });
+    } catch (err: unknown) {
+      const { message } = extractApiError(err);
+      setInquiriesStatus({ loading: false, error: message || 'خطا در بارگذاری پیام‌های تماس' });
     }
   }, []);
 
@@ -493,9 +503,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       notify('محصول با موفقیت ذخیره شد.', 'success');
       return saved;
-    } catch (err: any) {
-      setProductsStatus({ loading: false, error: err.message || 'Failed to save product' });
-      notify(err.message || 'خطا در ذخیره محصول', 'error');
+    } catch (err: unknown) {
+      // Do NOT mark the products dataset as failed on a single mutation error.
+      const friendly = toFriendlyPersianMessage(err);
+      notify(friendly, 'error');
       throw err;
     }
   };
@@ -505,8 +516,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       await productApi.delete(id);
       setProducts((prev) => prev.filter((p) => p.id !== id));
       notify('محصول حذف شد.', 'success');
-    } catch (err: any) {
-      notify(err.message || 'خطا در حذف محصول', 'error');
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
       throw err;
     }
   };
@@ -576,8 +587,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : [...prev, result.data];
         return [...next].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       });
-    } catch (err: any) {
-      setCategoriesStatus({ loading: false, error: err.message || 'Failed to save category' });
+    } catch (err: unknown) {
+      // Do NOT mark categories dataset as failed on mutation error.
+      notify(toFriendlyPersianMessage(err), 'error');
       throw err;
     }
   };
@@ -586,8 +598,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await categoryApi.delete(id);
       setCategories((prev) => prev.filter((c) => c.id !== id));
-    } catch (err: any) {
-      setCategoriesStatus({ loading: false, error: err.message || 'Failed to delete category' });
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
       throw err;
     }
   };
@@ -602,15 +614,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const result = await categoryApi.update(id, { active: nextActive });
       setCategories((prev) => prev.map((c) => (c.id === id ? result.data : c)));
-    } catch (err: any) {
+    } catch (err: unknown) {
       setCategories((prev) =>
         prev.map((c) => (c.id === id ? { ...c, active: !nextActive } : c))
       );
-      setCategoriesStatus({
-        loading: false,
-        error: err.message || 'Failed to update category',
-      });
-      notify(err.message || 'خطا در تغییر وضعیت دسته‌بندی', 'error');
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -624,9 +632,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const newOrder = result.data;
       setOrders((prev) => [newOrder, ...prev]);
       return newOrder;
-    } catch (err: any) {
-      setOrdersStatus({ loading: false, error: err.message || 'Failed to create order' });
-      notify(err.message || 'خطا در ایجاد سفارش', 'error');
+    } catch (err: unknown) {
+      // Do NOT mark orders dataset as failed on create error.
+      notify(toFriendlyPersianMessage(err), 'error');
       return null;
     }
   };
@@ -635,9 +643,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const result = await orderApi.updateStatus(orderId, patch);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? result.data : o)));
-    } catch (err: any) {
-      setOrdersStatus({ loading: false, error: err.message || 'Failed to update order' });
-      throw err;
+    } catch (err: unknown) {
+      // Do NOT mark orders dataset as failed on mutation error.
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -647,9 +655,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const result = await customerApi.update(id, patch);
       setCustomers((prev) => prev.map((c) => (c.id === id ? result.data : c)));
-    } catch (err: any) {
-      setCustomersStatus({ loading: false, error: err.message || 'Failed to update customer' });
-      throw err;
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -673,9 +680,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const result = await discountApi.create(discount);
         setDiscounts((prev) => [result.data, ...prev]);
       }
-    } catch (err: any) {
-      setDiscountsStatus({ loading: false, error: err.message || 'Failed to save discount' });
-      throw err;
+    } catch (err: unknown) {
+      // Do NOT mark discounts dataset as failed on mutation error.
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -695,9 +702,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (updates.length === 0) return;
       await cmsApi.bulkUpdate({ updates });
       setCms((prev) => ({ ...prev, ...patch }));
-    } catch (err: any) {
-      setCmsStatus({ loading: false, error: err.message || 'Failed to update CMS content' });
-      throw err;
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -707,9 +713,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const result = await paymentSettingsApi.update(patch);
       setPaymentSettings((prev) => ({ ...prev, ...result.data }));
-    } catch (err: any) {
-      setPaymentSettingsStatus({ loading: false, error: err.message || 'Failed to update payment settings' });
-      throw err;
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -723,9 +728,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       await storeSettingsApi.bulkUpdate({ updates });
       setStoreSettings((prev) => ({ ...prev, ...patch }));
-    } catch (err: any) {
-      setStoreSettingsStatus({ loading: false, error: err.message || 'Failed to update store settings' });
-      throw err;
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
@@ -736,15 +740,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await inquiryApi.create(inq);
       setInquiries((prev) => [result.data, ...prev]);
       notify('پیام شما با موفقیت ارسال شد.', 'success');
-    } catch (err: any) {
-      setInquiriesStatus({ loading: false, error: err.message || 'Failed to submit inquiry' });
-      notify(err.message || 'خطا در ارسال پیام', 'error');
-      throw err;
+    } catch (err: unknown) {
+      notify(toFriendlyPersianMessage(err), 'error');
     }
   };
 
   const pendingOrdersCount =
-    10 + orders.filter((o) => o.orderStatus === 'reviewing' || o.orderStatus === 'suspended').length;
+    orders.filter((o) => o.orderStatus === 'reviewing' || o.orderStatus === 'suspended').length;
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
@@ -765,6 +767,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         projects,
         products,
         productsStatus,
+        retryProducts: fetchProducts,
         saveProduct,
         deleteProduct,
         toggleProductSelected,
@@ -772,30 +775,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         applyBulkProductAction,
         categories,
         categoriesStatus,
+        retryCategories: fetchCategories,
         saveCategory,
         deleteCategory,
         toggleCategoryActive,
         orders,
         ordersStatus,
+        retryOrders: fetchOrders,
         createOrder,
         updateOrder,
         customers,
         customersStatus,
+        retryCustomers: fetchCustomers,
         updateCustomer,
         discounts,
         discountsStatus,
+        retryDiscounts: fetchDiscounts,
         saveDiscount,
         cms,
         cmsStatus,
+        retryCms: fetchCms,
         updateCms,
         paymentSettings,
         paymentSettingsStatus,
+        retryPaymentSettings: fetchPaymentSettings,
         updatePaymentSettings,
         storeSettings,
         storeSettingsStatus,
+        retryStoreSettings: fetchStoreSettings,
         updateStoreSettings,
         inquiries,
         inquiriesStatus,
+        retryInquiries: fetchInquiries,
         addInquiry,
         pendingOrdersCount,
         toasts,
@@ -803,6 +814,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         settingsSectionAnchor,
         setSettingsSectionAnchor,
         refreshAll,
+        isStaff,
       }}
     >
       {children}

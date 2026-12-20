@@ -4,17 +4,22 @@ import { useAuth } from '../../context/AuthContext';
 
 export const SiteLogin: React.FC = () => {
   const { navigate } = useStore();
-  const { adminLogin, error, isLoading } = useAuth();
+  const { adminLogin, error, setError } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
-      await adminLogin(username, password);
+      await adminLogin(username.trim(), password);
       navigate('admin-dashboard');
     } catch {
       // adminLogin() already calls setError on failure
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -39,8 +44,12 @@ export const SiteLogin: React.FC = () => {
               type="text"
               autoComplete="username"
               required
+              disabled={isSubmitting}
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (error) setError(null);
+              }}
               className="w-full px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container text-light-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none"
               placeholder="username"
             />
@@ -52,8 +61,12 @@ export const SiteLogin: React.FC = () => {
               type="password"
               autoComplete="current-password"
               required
+              disabled={isSubmitting}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
               className="w-full px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container text-light-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none"
               placeholder="••••••••"
             />
@@ -70,10 +83,10 @@ export const SiteLogin: React.FC = () => {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isSubmitting}
             className="w-full px-gutter-md py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-state-change"
           >
-            {isLoading ? 'ورود...' : 'ورود به پنل'}
+            {isSubmitting ? 'ورود...' : 'ورود به پنل'}
           </button>
         </form>
 

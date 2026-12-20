@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { upload, handleUploadError, deleteFile, getFileUrl } from '../middleware/upload';
-import { authenticate, authorize } from '../middleware/auth';
-import { query } from '../utils/db';
+import { upload, handleUploadError, deleteFile, getFileUrl } from '../middleware/upload.js';
+import { authenticate, authorize } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
+import { query } from '../utils/db.js';
 
 const router = Router();
 
@@ -10,6 +11,7 @@ router.post(
   '/product-image',
   authenticate,
   authorize('super_admin'),
+  csrfProtection,
   upload.single('image'),
   handleUploadError,
   async (req: Request, res: Response) => {
@@ -45,6 +47,7 @@ router.post(
   '/receipt',
   authenticate,
   authorize('super_admin'),
+  csrfProtection,
   upload.single('receipt'),
   handleUploadError,
   async (req: Request, res: Response) => {
@@ -129,6 +132,7 @@ router.delete(
   '/receipts/:id',
   authenticate,
   authorize('super_admin'),
+  csrfProtection,
   async (req: Request, res: Response) => {
     try {
       const result = await query(

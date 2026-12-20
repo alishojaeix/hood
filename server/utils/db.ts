@@ -1,5 +1,5 @@
 import { Pool, PoolClient, QueryResult } from 'pg';
-import { config } from '../config';
+import { config } from '../config/index.js';
 
 const databaseUrl = config.databaseUrl || '';
 const sslDisabled = /[?&]sslmode=disable/i.test(databaseUrl);
@@ -68,8 +68,11 @@ export async function query(text: string, params?: unknown[]): Promise<QueryResu
     }
     return result;
   } catch (error) {
+    // Redact raw DB errors in logs — never print credentials or full URLs.
+    const safeMessage =
+      error instanceof Error ? error.message.replace(/postgresql:\/\/[^@]+@/, 'postgresql://***@') : String(error);
     // eslint-disable-next-line no-console
-    console.error('Database query error:', error);
+    console.error('Database query error:', safeMessage);
     throw error;
   }
 }

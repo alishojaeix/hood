@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { query } from '../utils/db';
-import { mapCategoryToApi } from '../utils/apiMappers';
+import { query } from '../utils/db.js';
+import { mapCategoryToApi } from '../utils/apiMappers.js';
 
 function pickDefined(source: Record<string, any>, keys: string[]): unknown {
   for (const key of keys) {

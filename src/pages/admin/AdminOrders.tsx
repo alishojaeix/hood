@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
 import { SafeImage } from '../../components/SafeImage';
 import { useStore } from '../../context/StoreContext';
-import { IMAGES } from '../../data/seedData';
 import { Order } from '../../types';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
 
@@ -29,10 +28,11 @@ export const AdminOrders: React.FC = () => {
       const matchOrder = orderStatusFilter === 'all' || o.orderStatus === orderStatusFilter;
       const matchPay = paymentFilter === 'all' || o.paymentStatus === paymentFilter;
       const matchShip = shippingFilter === 'all' || o.shippingStatus === shippingFilter;
-      const matchDate =
-        dateFilter === 'all' ||
-        (dateFilter === 'today' && o.date === '۱۴۰۵/۰۹/۲۶') ||
-        dateFilter !== 'today';
+      // Note: order dates are stored as Persian strings from the API; real
+      // relative-date filtering (today/7d/month) requires a Persian-calendar
+      // library. Until then, dateFilter is informational and does not exclude
+      // any orders so results are never wrongly hidden.
+      const matchDate = true;
       return matchQ && matchOrder && matchPay && matchShip && matchDate;
     });
   }, [orders, search, dateFilter, orderStatusFilter, paymentFilter, shippingFilter]);
@@ -177,6 +177,7 @@ export const AdminOrders: React.FC = () => {
           <option value="all">وضعیت سفارش: همه</option>
           <option value="completed">تکمیل شده</option>
           <option value="reviewing">در حال بررسی</option>
+          <option value="suspended">معلق</option>
           <option value="cancelled">رد / لغو شده</option>
         </select>
         <select
@@ -199,6 +200,7 @@ export const AdminOrders: React.FC = () => {
           <option value="all">وضعیت ارسال: همه</option>
           <option value="delivered">تحویل آنلاین انجام شد</option>
           <option value="queued">در صف ارسال</option>
+          <option value="not_sent">ارسال نشده</option>
           <option value="waiting_approval">منتظر تایید</option>
         </select>
       </section>
@@ -332,7 +334,7 @@ export const AdminOrders: React.FC = () => {
                   </span>
                 </div>
                 <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                  کارت مقصد: {selectedOrder.destinationCard || '6037 9974 3498 8953'}
+                  کارت مقصد: {selectedOrder.destinationCard ?? '—'}
                 </p>
                 <div className="flex items-center justify-between gap-gutter-sm pt-1">
                   <span className="inline-flex items-center gap-1 font-body text-body-sm text-light-on-surface">
@@ -452,7 +454,7 @@ export const AdminOrders: React.FC = () => {
               </button>
             </header>
             <SafeImage
-              src={receiptModalOrder.receiptPreviewUrl || IMAGES.minimalStudio}
+              src={receiptModalOrder.receiptPreviewUrl || ''}
               alt="تصویر رسید واریز"
               className="w-full aspect-[16/10] object-cover rounded-md border border-light-outline-variant"
             />

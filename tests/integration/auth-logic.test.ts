@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 
 // Mock config to avoid env var validation
 vi.mock('../../server/config/index', () => ({
@@ -103,6 +105,20 @@ describe('Auth Service - Registration', () => {
 
     expect(result.user.role).toBe('customer');
   });
+
+  it('passes customer as the inserted role', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [] });
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'user-5', email: 'role@example.com', password_hash: 'hashed', role: 'customer', is_active: true, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    await authService.register('role@example.com', 'password123');
+
+    const insertCall = mockedQuery.mock.calls[1];
+    expect(String(insertCall[0])).toContain('INSERT INTO users');
+    expect(insertCall[1][2]).toBe('customer');
+  });
 });
 
 describe('Auth Service - Login', () => {
@@ -129,6 +145,127 @@ describe('Auth Service - Login', () => {
     await expect(authService.login('test@example.com', 'password')).rejects.toThrow(
       'Account is deactivated'
     );
+  });
+
+  it('logs in a customer and rotates the session version', async () => {
+    const passwordHash = bcrypt.hashSync('customer-password', 4);
+    mockedQuery
+      .mockResolvedValueOnce({
+        rows: [{ id: 'cust-user-1', email: 'customer@example.com', password_hash: passwordHash, role: 'customer', is_active: true, session_version: 2, created_at: new Date(), updated_at: new Date() }],
+      })
+      .mockResolvedValueOnce({ rows: [{ session_version: 2 }] })
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ session_version: 3 }] });
+
+    const { authService } = await import('../../server/services/authService');
+    const result = await authService.login('customer@example.com', 'customer-password');
+
+    expect(result.user.role).toBe('customer');
+    expect((result.user as any).passwordHash).toBeUndefined();
+    const decoded = jwt.decode(result.tokens.accessToken) as any;
+    expect(decoded.role).toBe('customer');
+    expect(decoded.sessionVersion).toBe(3);
+    expect(mockedQuery).toHaveBeenCalledTimes(4);
+  });
+
+  it('rejects a super_admin account through public email login without touching the session', async () => {
+    const passwordHash = bcrypt.hashSync('owner-password', 4);
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'owner-1', email: 'owner@example.com', password_hash: passwordHash, role: 'super_admin', is_active: true, session_version: 12, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    await expect(authService.login('owner@example.com', 'owner-password')).rejects.toThrow(
+      'Invalid credentials'
+    );
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Auth Service - Admin username login', () => {
+  const adminPasswordHash = bcrypt.hashSync('admin-password', 4);
+  const customerPasswordHash = bcrypt.hashSync('customer-password', 4);
+
+  beforeEach(() => {
+    mockedQuery.mockReset();
+  });
+
+  it('rejects unknown usernames', async () => {
+    mockedQuery.mockResolvedValueOnce({ rows: [] });
+
+    const { authService } = await import('../../server/services/authService');
+    await expect(
+      authService.loginByUsername('missing-owner', 'admin-password', 'super_admin')
+    ).rejects.toThrow('Invalid credentials');
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a non-super_admin before rotating the session version', async () => {
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'cust-1', email: 'customer@example.com', username: 'customer-user', password_hash: customerPasswordHash, role: 'customer', is_active: true, session_version: 4, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    await expect(
+      authService.loginByUsername('customer-user', 'customer-password', 'super_admin')
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'INSUFFICIENT_PERMISSIONS',
+      message: 'Admin access required: super_admin role',
+    });
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockedQuery.mock.calls[0][0])).not.toContain('UPDATE');
+  });
+
+  it('rejects an inactive super_admin account', async () => {
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'owner-1', email: null, username: 'owner', password_hash: adminPasswordHash, role: 'super_admin', is_active: false, session_version: 12, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    await expect(
+      authService.loginByUsername('owner', 'admin-password', 'super_admin')
+    ).rejects.toThrow('Account is deactivated');
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a wrong password before rotating the session version', async () => {
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ id: 'owner-1', email: null, username: 'owner', password_hash: adminPasswordHash, role: 'super_admin', is_active: true, session_version: 12, created_at: new Date(), updated_at: new Date() }],
+    });
+
+    const { authService } = await import('../../server/services/authService');
+    await expect(
+      authService.loginByUsername('owner', 'wrong-password', 'super_admin')
+    ).rejects.toThrow('Invalid credentials');
+    expect(mockedQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs in the super_admin and issues a token with the rotated session version', async () => {
+    mockedQuery
+      .mockResolvedValueOnce({
+        rows: [{ id: 'owner-1', email: null, username: 'owner', password_hash: adminPasswordHash, role: 'super_admin', is_active: true, session_version: 12, created_at: new Date(), updated_at: new Date() }],
+      })
+      .mockResolvedValueOnce({ rows: [{ session_version: 12 }] })
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ session_version: 13 }] });
+
+    const { authService } = await import('../../server/services/authService');
+    const result = await authService.loginByUsername('owner', 'admin-password', 'super_admin');
+
+    expect(result.user.role).toBe('super_admin');
+    expect(result.user.email).toBeNull();
+    expect((result.user as any).passwordHash).toBeUndefined();
+    const decoded = jwt.decode(result.tokens.accessToken) as any;
+    expect(decoded).toMatchObject({
+      id: 'owner-1',
+      email: null,
+      role: 'super_admin',
+      sessionVersion: 13,
+    });
+    expect(mockedQuery).toHaveBeenCalledTimes(4);
+    expect(String(mockedQuery.mock.calls[2][0])).toContain('UPDATE users SET session_version');
+    expect(mockedQuery.mock.calls[2][1]).toEqual(['owner-1', 13]);
   });
 });
 

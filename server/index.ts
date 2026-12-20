@@ -4,23 +4,24 @@ import cors from 'cors';
 import helmet from 'helmet';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { config } from './config';
-import { globalRateLimiter } from './middleware/rateLimiter';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler';
-import authRoutes from './routes/auth';
-import productRoutes from './routes/products';
-import orderRoutes from './routes/orders';
-import { query } from './utils/db';
-import { getMigrationStatus } from './utils/migrationRunner';
-import categoryRoutes from './routes/categories';
-import customerRoutes from './routes/customers';
-import discountRoutes from './routes/discounts';
-import cmsRoutes from './routes/cms';
-import paymentSettingsRoutes from './routes/paymentSettings';
-import storeSettingsRoutes from './routes/storeSettings';
-import inquiryRoutes from './routes/inquiries';
-import paymentRoutes from './routes/payments';
-import uploadRoutes from './routes/uploads';
+import { config } from './config/index.js';
+import { globalRateLimiter } from './middleware/rateLimiter.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import authRoutes from './routes/auth.js';
+import productRoutes from './routes/products.js';
+import orderRoutes from './routes/orders.js';
+import { query } from './utils/db.js';
+import { getMigrationSummary } from './utils/migrationRunner.js';
+import categoryRoutes from './routes/categories.js';
+import customerRoutes from './routes/customers.js';
+import discountRoutes from './routes/discounts.js';
+import cmsRoutes from './routes/cms.js';
+import paymentSettingsRoutes from './routes/paymentSettings.js';
+import storeSettingsRoutes from './routes/storeSettings.js';
+import inquiryRoutes from './routes/inquiries.js';
+import paymentRoutes from './routes/payments.js';
+import uploadRoutes from './routes/uploads.js';
 
 export function createApp(): Application {
   const app = express();
@@ -49,6 +50,9 @@ export function createApp(): Application {
   // Cookie parsing
   app.use(cookieParser());
 
+  // Request logging (safe metadata only — no passwords, JWTs, or secrets)
+  app.use(requestLogger);
+
   // Global rate limiting
   app.use(globalRateLimiter);
 
@@ -57,6 +61,8 @@ export function createApp(): Application {
     let dbStatus = 'unknown';
     let migrationStatus: any = null;
 
+    // Read-only SELECT only — safe for Supabase transaction pooler (port 6543).
+    // No advisory locks, no DDL, no migration execution here.
     try {
       await query('SELECT 1');
       dbStatus = 'connected';
@@ -64,10 +70,15 @@ export function createApp(): Application {
       dbStatus = 'disconnected';
     }
 
-    try {
-      migrationStatus = await getMigrationStatus();
-    } catch {
-      migrationStatus = null;
+    // Report a lock-free migration summary. Health checks must never take a
+    // session advisory lock, because they can run on a transaction-mode pooler.
+    if (dbStatus === 'connected') {
+      try {
+        const summary = await getMigrationSummary();
+        migrationStatus = { applied: summary.applied, pending: summary.pending };
+      } catch {
+        migrationStatus = null;
+      }
     }
 
     res.status(dbStatus === 'connected' ? 200 : 503).json({

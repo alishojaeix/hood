@@ -1,7 +1,7 @@
-import { BaseRepository } from './baseRepository';
-import { query } from '../utils/db';
-import { Order, OrderFilters } from '../types';
-import { toCamelCaseObject } from '../utils/caseMapper';
+import { BaseRepository } from './baseRepository.js';
+import { query } from '../utils/db.js';
+import { Order, OrderFilters } from '../types/index.js';
+import { toCamelCaseObject } from '../utils/caseMapper.js';
 
 export interface OrderRow extends Order {
   id: string;

@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 import fs from 'fs';
 import { Request, Response, NextFunction } from 'express';
-import { config } from '../config';
+import { config } from '../config/index.js';
 
 const MAX_FILE_SIZE = config.uploadMaxSize * 1024 * 1024;
 

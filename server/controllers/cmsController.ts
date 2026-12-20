@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { query, transaction } from '../utils/db';
-import { mapCmsToApi } from '../utils/apiMappers';
+import { query, transaction } from '../utils/db.js';
+import { mapCmsToApi } from '../utils/apiMappers.js';
 
 function serializeCmsValue(value: unknown): string {
   if (value === undefined || value === null) return '';

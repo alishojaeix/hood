@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { IMAGES } from '../data/seedData';
 import { useStore } from '../context/StoreContext';
+import { useAuth } from '../context/AuthContext';
 import { RouteId } from '../types';
 import { SafeImage } from './SafeImage';
+import { IMAGES } from '../data/seedData';
 import { toPersianDigits } from '../utils/formatters';
 
 interface AdminLayoutProps {
@@ -28,6 +29,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     setSettingsSectionAnchor,
     notify,
   } = useStore();
+  const { logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const navItems: {
@@ -51,8 +53,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'admin-discounts', label: 'کدهای تخفیف', icon: 'confirmation_number' },
     { id: 'admin-cms', label: 'محتوای سایت', icon: 'web' },
     { id: 'admin-payment-settings', label: 'تنظیمات پرداخت', icon: 'credit_card' },
-    { id: 'admin-settings', label: 'تنظیمات', icon: 'settings' },
-    { id: 'admin-settings', label: 'SEO', icon: 'search_insights', anchor: 'seo' },
+    { id: 'admin-settings', label: 'تنظیمات', icon: 'settings', anchor: 'seo' },
   ];
 
   const handleNavClick = (item: (typeof navItems)[number]) => {
@@ -184,9 +185,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => {
-              notify('از پنل مدیریت خارج شدید.', 'info');
-              navigate('site-home');
+            onClick={async () => {
+              setSidebarOpen(false);
+              await logout();
+              notify('از حساب کاربری خارج شدید.', 'info');
+              navigate('site-login');
             }}
             className="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-light-error hover:bg-light-error-container/40 transition-colors duration-state-change font-label text-label-lg cursor-pointer"
           >

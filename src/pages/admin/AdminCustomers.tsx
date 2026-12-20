@@ -94,7 +94,7 @@ export const AdminCustomers: React.FC = () => {
   return (
     <AdminLayout
       title="مشتریان"
-      subtitle={`${toPersianDigits(642 + customers.length - 3)} کاربر ثبت‌شده • مشاهده پروفایل و سوابق خرید`}
+      subtitle={`${toPersianDigits(customers.length)} مشتری ثبت‌شده • مشاهده پروفایل و سوابق خرید`}
       headerActions={
         <label className="relative hidden sm:flex items-center w-72">
           <span

@@ -13,6 +13,28 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+function parseDateValue(value: unknown): Date | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return null;
+}
+
+function toIsoString(value: unknown): string {
+  const parsed = parseDateValue(value);
+  return parsed ? parsed.toISOString() : '';
+}
+
+function toIsoDate(value: unknown): string {
+  const iso = toIsoString(value);
+  return iso ? iso.slice(0, 10) : '';
+}
+
 export function mapProductToApi(product: any): any {
   return {
     id: product.id ?? '',
@@ -44,14 +66,15 @@ export function mapProductToApi(product: any): any {
     metaDescription: product.metaDescription ?? '',
     mainImageAlt: product.mainImageAlt ?? '',
     selected: false,
-    createdAt: product.createdAt ? new Date(product.createdAt).toISOString() : '',
-    updatedAt: product.updatedAt ? new Date(product.updatedAt).toISOString() : '',
+    createdAt: toIsoString(product.createdAt ?? product.created_at),
+    updatedAt: toIsoString(product.updatedAt ?? product.updated_at),
   };
 }
 
 export function mapOrderToApi(order: any): any {
   const createdAt = order.createdAt ?? order.created_at;
   const updatedAt = order.updatedAt ?? order.updated_at;
+  const createdIso = toIsoString(createdAt);
   return {
     id: order.id ?? '',
     orderNumber: order.orderNumber ?? order.order_number ?? '',
@@ -64,8 +87,8 @@ export function mapOrderToApi(order: any): any {
       (order.totalCents ?? order.total_cents) != null
         ? (order.totalCents ?? order.total_cents) / 100
         : 0,
-    date: createdAt ? new Date(createdAt).toISOString().split('T')[0] : '',
-    time: createdAt ? new Date(createdAt).toISOString().split('T')[1]?.split('.')[0] ?? '' : '',
+    date: createdIso ? createdIso.slice(0, 10) : '',
+    time: createdIso ? createdIso.slice(11, 19) : '',
     paymentStatus: order.paymentStatus ?? order.payment_status ?? 'pending',
     orderStatus: order.orderStatus ?? order.order_status ?? 'reviewing',
     shippingStatus:
@@ -78,8 +101,8 @@ export function mapOrderToApi(order: any): any {
     paymentMethod: order.paymentMethod ?? order.payment_method ?? '',
     shippingMethod: order.shippingMethod ?? order.shipping_method ?? '',
     adminNote: order.adminNote ?? order.admin_note ?? '',
-    createdAt: createdAt ? new Date(createdAt).toISOString() : '',
-    updatedAt: updatedAt ? new Date(updatedAt).toISOString() : '',
+    createdAt: toIsoString(createdAt),
+    updatedAt: toIsoString(updatedAt),
   };
 }
 
@@ -98,12 +121,8 @@ export function mapCustomerToApi(customer: any): any {
     email: customer.email ?? '',
     orderCount: customer.orderCount ?? customer.order_count ?? 0,
     totalSpent: totalSpentCents != null ? totalSpentCents / 100 : 0,
-    lastOrderDate: lastOrderDate
-      ? new Date(lastOrderDate).toISOString().split('T')[0]
-      : '',
-    joinedDate: joinedDate
-      ? new Date(joinedDate).toISOString().split('T')[0]
-      : '',
+    lastOrderDate: toIsoDate(lastOrderDate),
+    joinedDate: toIsoDate(joinedDate),
     tier: customer.tier ?? '',
     status: customer.status ?? 'active',
     addresses: [],
@@ -131,8 +150,8 @@ export function mapDiscountToApi(discount: any): any {
       (discount.maxDiscountCents ?? discount.max_discount_cents) != null
         ? (discount.maxDiscountCents ?? discount.max_discount_cents) / 100
         : null,
-    startDate: startDate ? new Date(startDate).toISOString().split('T')[0] : '',
-    endDate: endDate ? new Date(endDate).toISOString().split('T')[0] : '',
+    startDate: toIsoDate(startDate),
+    endDate: toIsoDate(endDate),
     usedCount: discount.usedCount ?? discount.used_count ?? 0,
     usageLimit: discount.usageLimit ?? discount.usage_limit ?? 0,
     applicableProduct:
@@ -200,7 +219,7 @@ export function mapInquiryToApi(inquiry: any): any {
     email: inquiry.email ?? '',
     projectType: inquiry.projectType ?? inquiry.project_type ?? '',
     brief: inquiry.brief ?? '',
-    createdAt: createdAt ? new Date(createdAt).toISOString() : '',
+    createdAt: toIsoString(createdAt),
   };
 }
 
@@ -215,7 +234,7 @@ export function mapCategoryToApi(category: any): any {
     order: category.display_order ?? category.displayOrder ?? category.order ?? 0,
     productCount: category.productCount ?? category.product_count ?? 0,
     active: category.active ?? true,
-    createdAt: createdAt ? new Date(createdAt).toISOString() : '',
-    updatedAt: updatedAt ? new Date(updatedAt).toISOString() : '',
+    createdAt: toIsoString(createdAt),
+    updatedAt: toIsoString(updatedAt),
   };
 }

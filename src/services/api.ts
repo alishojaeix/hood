@@ -1,7 +1,14 @@
+import { toFriendlyPersianMessage, extractApiError } from '../utils/apiErrors';
+
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? '/api' : '/api')
 ).replace(/\/+$/, '');
+
+export interface ApiError extends Error {
+  status?: number;
+  code?: string;
+}
 
 class ApiClient {
   private async request<T>(
@@ -17,11 +24,11 @@ class ApiClient {
     if (options.headers) {
       if (Array.isArray(options.headers)) {
         for (const [key, value] of options.headers) {
-          headers[key] = String(value);
+          if (value != null) headers[key] = String(value);
         }
       } else if (typeof options.headers === 'object' && !(options.headers instanceof Headers)) {
         for (const [key, value] of Object.entries(options.headers)) {
-          headers[key] = String(value);
+          if (value != null) headers[key] = String(value);
         }
       }
     }
@@ -44,7 +51,10 @@ class ApiClient {
         (typeof nestedError === 'string' ? nestedError : '') ||
         errorBody?.message ||
         `API error: ${response.status}`;
-      throw new Error(message);
+      const err = new Error(message) as ApiError;
+      err.status = response.status;
+      err.code = errorBody?.error?.code;
+      throw err;
     }
 
     if (response.status === 204) {
@@ -64,12 +74,17 @@ class ApiClient {
     return match ? match[2] : null;
   }
 
+  private getCsrfToken(): string | null {
+    if (typeof document === 'undefined') return null;
+    return this.getCookie('csrfToken');
+  }
+
   get<T>(path: string, options?: RequestInit) {
     return this.request<T>(path, { ...options, method: 'GET' });
   }
 
   post<T>(path: string, body?: unknown, options?: RequestInit & { csrfToken?: string }) {
-    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : typeof document !== 'undefined' ? this.getCookie('csrfToken') : null;
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : this.getCsrfToken();
     return this.request<T>(path, {
       ...options,
       method: 'POST',
@@ -82,7 +97,7 @@ class ApiClient {
   }
 
   put<T>(path: string, body?: unknown, options?: RequestInit & { csrfToken?: string }) {
-    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : typeof document !== 'undefined' ? this.getCookie('csrfToken') : null;
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : this.getCsrfToken();
     return this.request<T>(path, {
       ...options,
       method: 'PUT',
@@ -95,7 +110,7 @@ class ApiClient {
   }
 
   patch<T>(path: string, body?: unknown, options?: RequestInit & { csrfToken?: string }) {
-    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : typeof document !== 'undefined' ? this.getCookie('csrfToken') : null;
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : this.getCsrfToken();
     return this.request<T>(path, {
       ...options,
       method: 'PATCH',
@@ -107,8 +122,16 @@ class ApiClient {
     } as RequestInit);
   }
 
-  delete<T>(path: string, options?: RequestInit) {
-    return this.request<T>(path, { ...options, method: 'DELETE' });
+  delete<T>(path: string, options?: RequestInit & { csrfToken?: string }) {
+    const csrfToken = options?.csrfToken != null ? String(options!.csrfToken) : this.getCsrfToken();
+    return this.request<T>(path, {
+      ...options,
+      method: 'DELETE',
+      headers: {
+        ...(options?.headers as Record<string, string>),
+        'X-CSRF-Token': csrfToken,
+      },
+    } as RequestInit);
   }
 }
 
@@ -118,14 +141,26 @@ export const apiClient = new ApiClient();
 export interface LoginRequest { email: string; password: string; }
 export interface RegisterRequest { email: string; password: string; role?: string; }
 export interface AdminLoginRequest { username: string; password: string; }
-export interface AuthResponse { user: { id: string; email: string; role: string }; csrfToken?: string; }
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  role: string;
+  username?: string | null;
+}
+export interface AuthResponse {
+  data: { user: AuthUser };
+  csrfToken?: string;
+}
+export interface MeResponse {
+  data: { user: AuthUser };
+}
 
 export const authApi = {
-  login: (data: LoginRequest) => apiClient.post<{ data: AuthResponse }>('/auth/login', data),
-  adminLogin: (data: AdminLoginRequest) => apiClient.post<{ data: AuthResponse }>('/auth/admin-login', data),
-  register: (data: RegisterRequest) => apiClient.post<{ data: AuthResponse }>('/auth/register', data),
+  login: (data: LoginRequest) => apiClient.post<AuthResponse>('/auth/login', data),
+  adminLogin: (data: AdminLoginRequest) => apiClient.post<AuthResponse>('/auth/admin-login', data),
+  register: (data: RegisterRequest) => apiClient.post<AuthResponse>('/auth/register', data),
   logout: () => apiClient.post<{ data: { message: string } }>('/auth/logout'),
-  me: () => apiClient.get<{ data: AuthResponse }>('/auth/me'),
+  me: () => apiClient.get<MeResponse>('/auth/me'),
 };
 
 // Products — uses types from ../types
@@ -220,7 +255,7 @@ export const customerApi = {
     return apiClient.get<CustomerListResponse>(`/customers${queryString ? `?${queryString}` : ''}`);
   },
   getById: (id: string) => apiClient.get<{ data: Customer }>(`/customers/${id}`),
-  update: (id: string, data: Partial<Customer>) => apiClient.patch<{ data: Customer }>(`/customers/${id}/data`, data),
+  update: (id: string, data: Partial<Customer>) => apiClient.patch<{ data: Customer }>(`/customers/${id}`, data),
   toggleBlock: (id: string, status: string) => apiClient.patch<{ data: Customer }>(`/customers/${id}/block`, { status }),
 };
 
@@ -230,6 +265,7 @@ export interface DiscountCodeListResponse {
 
 export const discountApi = {
   getAll: () => apiClient.get<{ data: DiscountCode[] }>('/discounts'),
+  getActive: () => apiClient.get<{ data: DiscountCode[] }>('/discounts/active'),
   getById: (id: string) => apiClient.get<{ data: DiscountCode }>(`/discounts/${id}`),
   create: (data: Partial<DiscountCode>) => apiClient.post<{ data: DiscountCode }>('/discounts', data),
   update: (id: string, data: Partial<DiscountCode>) => apiClient.put<{ data: DiscountCode }>(`/discounts/${id}`, data),
@@ -283,3 +319,6 @@ export const inquiryApi = {
   create: (data: CreateInquiryRequest) => apiClient.post<{ data: Inquiry }>('/inquiries', data),
   getAll: () => apiClient.get<{ data: Inquiry[] }>('/inquiries'),
 };
+
+// Re-export helper for consumer-friendly Persian error messages.
+export { toFriendlyPersianMessage, extractApiError };

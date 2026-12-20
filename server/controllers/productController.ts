@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
-import { productRepository } from '../repositories/productRepository';
-import { AuthRequest } from '../middleware/auth';
-import { auditService } from '../services/auditService';
-import { mapProductToApi } from '../utils/apiMappers';
-import { query } from '../utils/db';
+import { productRepository } from '../repositories/productRepository.js';
+import { AuthRequest } from '../middleware/auth.js';
+import { auditService } from '../services/auditService.js';
+import { mapProductToApi } from '../utils/apiMappers.js';
+import { query } from '../utils/db.js';
 
 async function resolveCategoryId(value: unknown): Promise<string | null> {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -112,9 +112,7 @@ export class ProductController {
     try {
       const { search, category, status, featured, bestseller, inStock, page, limit } = req.query;
       const user = (req as AuthRequest).user;
-      const isAdmin = Boolean(
-        user && ['super_admin', 'administrator', 'editor', 'support'].includes(user.role)
-      );
+      const isAdmin = user?.role === 'super_admin';
 
       const filters: any = {};
       if (search) filters.search = String(search);
@@ -171,9 +169,7 @@ export class ProductController {
     try {
       const product = await productRepository.findById(req.params.id);
       const user = (req as AuthRequest).user;
-      const isAdmin = Boolean(
-        user && ['super_admin', 'administrator', 'editor', 'support'].includes(user.role)
-      );
+      const isAdmin = user?.role === 'super_admin';
       if (!product || (!isAdmin && product.status !== 'published')) {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
         return;
@@ -188,9 +184,7 @@ export class ProductController {
     try {
       const product = await productRepository.findBySlug(req.params.slug);
       const user = (req as AuthRequest).user;
-      const isAdmin = Boolean(
-        user && ['super_admin', 'administrator', 'editor', 'support'].includes(user.role)
-      );
+      const isAdmin = user?.role === 'super_admin';
       if (!product || (!isAdmin && product.status !== 'published')) {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
         return;

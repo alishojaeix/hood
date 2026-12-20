@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
 import { randomBytes } from 'crypto';
-import { orderRepository } from '../repositories/orderRepository';
-import { auditService } from '../services/auditService';
-import { mapOrderToApi } from '../utils/apiMappers';
-import { transaction } from '../utils/db';
+import { orderRepository } from '../repositories/orderRepository.js';
+import { auditService } from '../services/auditService.js';
+import { mapOrderToApi } from '../utils/apiMappers.js';
+import { transaction } from '../utils/db.js';
 
 // Valid order status transitions
 const VALID_ORDER_TRANSITIONS: Record<string, string[]> = {

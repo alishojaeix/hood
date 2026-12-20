@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
+import { AdminDataState, AdminStatusBanner } from '../../components/AdminDataState';
 import { useStore } from '../../context/StoreContext';
 import { DiscountCode } from '../../types';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
@@ -20,38 +21,27 @@ function toDateInputValue(value: string): string {
   return isIsoDate(value) ? value : '';
 }
 
-function createDiscountTemplate(): DiscountCode {
-  return {
-    id: `disc-${Date.now()}`,
-    code: '',
-    type: 'percentage',
-    value: 15,
-    minPurchase: 1000000,
-    maxDiscount: 1000000,
-    startDate: isoDate(0),
-    endDate: isoDate(30),
-    usedCount: 0,
-    usageLimit: 50,
-    applicableProduct: 'همه محصولات',
-    applicableCategory: 'همه دسته‌بندی‌ها',
-    status: 'active',
-  };
-}
-
 export const AdminDiscounts: React.FC = () => {
-  const { discounts, saveDiscount, products, categories, notify } = useStore();
+  const { discounts, discountsStatus, saveDiscount, products, categories, notify } = useStore();
   const formRef = useRef<HTMLElement>(null);
   const dirtyRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<DiscountCode>(() => {
     if (discounts[0]) return discounts[0];
     return {
-      ...createDiscountTemplate(),
+      id: '',
       code: 'ALIMODES20',
+      type: 'percentage',
       value: 20,
       minPurchase: 2000000,
       maxDiscount: 1500000,
+      startDate: '',
+      endDate: '',
+      usedCount: 0,
+      usageLimit: 0,
+      applicableProduct: '',
       applicableCategory: 'work',
+      status: 'active',
     };
   });
 
@@ -77,7 +67,21 @@ export const AdminDiscounts: React.FC = () => {
 
   const handleNewDiscount = () => {
     dirtyRef.current = false;
-    setForm(createDiscountTemplate());
+    setForm({
+      id: '',
+      code: '',
+      type: 'percentage',
+      value: 0,
+      minPurchase: 0,
+      maxDiscount: 0,
+      startDate: '',
+      endDate: '',
+      usedCount: 0,
+      usageLimit: 0,
+      applicableProduct: '',
+      applicableCategory: '',
+      status: 'active',
+    });
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -163,6 +167,14 @@ export const AdminDiscounts: React.FC = () => {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-gutter-lg items-start">
         {/* Discount Codes Table */}
         <section className="xl:col-span-2 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
+        <AdminStatusBanner title="کدهای تخفیف" status={discountsStatus.loading ? 'loading' : discountsStatus.error ? 'error' : 'loaded'} itemCount={discounts.length} error={discountsStatus.error} />
+        <AdminDataState
+          loading={discountsStatus.loading}
+          error={discountsStatus.error}
+          items={discounts}
+          emptyLabel="هیچ کد تخفیفی ثبت نشده است."
+          onRetry={() => {}}
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse">
               <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
@@ -230,6 +242,7 @@ export const AdminDiscounts: React.FC = () => {
               </tbody>
             </table>
           </div>
+        </AdminDataState>
         </section>
 
         {/* Create / Edit Discount Form */}

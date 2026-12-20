@@ -1,7 +1,7 @@
-import { BaseRepository } from './baseRepository';
-import { query } from '../utils/db';
-import { Product, ProductFilters } from '../types';
-import { toCamelCaseObject } from '../utils/caseMapper';
+import { BaseRepository } from './baseRepository.js';
+import { query } from '../utils/db.js';
+import { Product, ProductFilters } from '../types/index.js';
+import { toCamelCaseObject } from '../utils/caseMapper.js';
 
 export interface ProductRow extends Product {
   id: string;

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
-import { customerRepository } from '../repositories/customerRepository';
-import { mapCustomerToApi } from '../utils/apiMappers';
+import { customerRepository } from '../repositories/customerRepository.js';
+import { mapCustomerToApi } from '../utils/apiMappers.js';
+import { normalizeIsoTimestamp } from '../utils/dateNormalizer.js';
 
 const VALID_CUSTOMER_STATUSES = ['active', 'needs_approval', 'blocked'];
 
@@ -46,7 +47,15 @@ function extractCustomerPatch(body: Record<string, any>): Record<string, unknown
 
   const lastOrderDate = pickDefined(body, ['lastOrderDate', 'last_order_date']);
   if (lastOrderDate !== undefined) {
-    assign('lastOrderDate', lastOrderDate ? new Date(String(lastOrderDate)) : null);
+    if (lastOrderDate === null || lastOrderDate === '') {
+      assign('lastOrderDate', null);
+    } else {
+      const parsed = normalizeIsoTimestamp(lastOrderDate);
+      if (!parsed) {
+        throw Object.assign(new Error('Invalid lastOrderDate'), { statusCode: 400 });
+      }
+      assign('lastOrderDate', parsed);
+    }
   }
 
   return patch;

@@ -112,5 +112,20 @@ describe('caseMapper', () => {
       expect(result).toEqual({ priceCents: 1000 });
       expect(input).not.toBe(result);
     });
+
+    it('preserves Date instances instead of converting them to empty objects', () => {
+      const createdAt = new Date('2026-01-01T10:00:00Z');
+      const lastOrderDate = new Date('2026-02-03T12:00:00Z');
+      const result = toCamelCaseObject({
+        created_at: createdAt,
+        customer: { last_order_date: lastOrderDate },
+        dates: [createdAt, lastOrderDate],
+      });
+      expect(result.createdAt).toBeInstanceOf(Date);
+      expect(result.createdAt).toBe(createdAt);
+      expect(result.createdAt.toISOString()).toBe('2026-01-01T10:00:00.000Z');
+      expect(result.customer.lastOrderDate).toBe(lastOrderDate);
+      expect(result.dates).toEqual([createdAt, lastOrderDate]);
+    });
   });
 });

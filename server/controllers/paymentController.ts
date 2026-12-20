@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { query, transaction } from '../utils/db';
-import { auditService } from '../services/auditService';
+import { query, transaction } from '../utils/db.js';
+import { auditService } from '../services/auditService.js';
 
 export class PaymentController {
   createPaymentRequest = async (req: Request, res: Response): Promise<void> => {

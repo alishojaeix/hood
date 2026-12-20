@@ -69,6 +69,23 @@ describe('apiMappers - Product', () => {
     expect(result.status).toBe('draft');
     expect(result.featured).toBe(false);
   });
+
+  it('maps PostgreSQL Date instances without throwing', () => {
+    const createdAt = new Date('2026-01-01T10:00:00Z');
+    const updatedAt = new Date('2026-01-02T11:30:00Z');
+    const result = mapProductToApi({ id: 'prod-1', createdAt, updatedAt });
+    expect(result.createdAt).toBe('2026-01-01T10:00:00.000Z');
+    expect(result.updatedAt).toBe('2026-01-02T11:30:00.000Z');
+  });
+
+  it('maps invalid dates to empty strings instead of throwing', () => {
+    const result = mapProductToApi({
+      createdAt: new Date('invalid'),
+      updatedAt: 'not-a-date',
+    });
+    expect(result.createdAt).toBe('');
+    expect(result.updatedAt).toBe('');
+  });
 });
 
 describe('apiMappers - Order', () => {
@@ -145,6 +162,23 @@ describe('apiMappers - Customer', () => {
     expect(result.totalSpent).toBe(0);
     expect(result.status).toBe('active');
   });
+
+  it('maps Date instances and invalid dates safely', () => {
+    const valid = mapCustomerToApi({
+      name: 'Jane Doe',
+      lastOrderDate: new Date('2026-03-04T15:00:00Z'),
+      joinedDate: new Date('2026-01-02T00:00:00Z'),
+    });
+    expect(valid.lastOrderDate).toBe('2026-03-04');
+    expect(valid.joinedDate).toBe('2026-01-02');
+
+    const invalid = mapCustomerToApi({
+      lastOrderDate: new Date('invalid'),
+      joinedDate: 'not-a-date',
+    });
+    expect(invalid.lastOrderDate).toBe('');
+    expect(invalid.joinedDate).toBe('');
+  });
 });
 
 describe('apiMappers - Discount', () => {
@@ -178,6 +212,22 @@ describe('apiMappers - Discount', () => {
   it('handles null maxDiscountCents', () => {
     const result = mapDiscountToApi({ maxDiscountCents: null });
     expect(result.maxDiscount).toBe(null);
+  });
+
+  it('maps Date instances and invalid dates safely', () => {
+    const valid = mapDiscountToApi({
+      startDate: new Date('2026-01-01T00:00:00Z'),
+      endDate: new Date('2026-12-31T23:59:59Z'),
+    });
+    expect(valid.startDate).toBe('2026-01-01');
+    expect(valid.endDate).toBe('2026-12-31');
+
+    const invalid = mapDiscountToApi({
+      startDate: 'not-a-date',
+      endDate: new Date('invalid'),
+    });
+    expect(invalid.startDate).toBe('');
+    expect(invalid.endDate).toBe('');
   });
 });
 

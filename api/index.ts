@@ -6,7 +6,7 @@
  * Production on Vercel uses this entry point.
  */
 
-import { createApp } from '../server/index';
+import { createApp } from '../server/index.js';
 
 const app = createApp();
 

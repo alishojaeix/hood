@@ -1,8 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import * as crypto from 'crypto';
-import { authService } from '../services/authService';
-import { config } from '../config';
-import { auditService } from '../services/auditService';
+import { authService } from '../services/authService.js';
+import { config } from '../config/index.js';
+import { auditService } from '../services/auditService.js';
+import { verifyCsrfTokens } from '../middleware/csrf.js';
 
 export class AuthController {
   private cookieOptions() {
@@ -61,35 +62,19 @@ export class AuthController {
 
     // Public endpoints that don't need CSRF protection (me, but NOT logout)
     const publicEndpoints: RegExp[] = [
-      /^\/api\/auth\/me/,
+      /^\/api\/auth\/me\/?$/,
+      /^\/me\/?$/,
     ];
 
-    const isPublicEndpoint = publicEndpoints.some(pattern => pattern.test(req.path));
+    const isPublicEndpoint = publicEndpoints.some(pattern => pattern.test(requestPath));
     if (isPublicEndpoint) {
       return next();
     }
 
-    // Get the CSRF token from the request cookie
-    const csrfTokenFromCookie = req.cookies?.csrfToken;
-
-    // Get the CSRF token from the request header
-    const csrfTokenFromHeader = req.headers['x-csrf-token'];
-
-    // If no cookie token, reject
-    if (!csrfTokenFromCookie) {
-      res.status(403).json({ error: { code: 'CSRF_ERROR', message: 'CSRF token missing from cookie' } });
-      return;
-    }
-
-    // If no header token, reject
-    if (!csrfTokenFromHeader) {
-      res.status(403).json({ error: { code: 'CSRF_ERROR', message: 'CSRF token missing from header' } });
-      return;
-    }
-
     // Validate that the header token matches the cookie token
-    if (csrfTokenFromHeader !== csrfTokenFromCookie) {
-      res.status(403).json({ error: { code: 'CSRF_ERROR', message: 'Invalid CSRF token' } });
+    const csrfResult = verifyCsrfTokens(req);
+    if (!csrfResult.valid) {
+      res.status(403).json({ error: { code: 'CSRF_ERROR', message: csrfResult.message } });
       return;
     }
 
@@ -170,7 +155,11 @@ export class AuthController {
     }
 
     try {
-      const result = await authService.loginByUsername(username, password);
+      const result = await authService.loginByUsername(
+        username,
+        password,
+        'super_admin'
+      );
 
       if (result.user.role !== 'super_admin') {
         res.status(403).json({ error: { code: 'INSUFFICIENT_PERMISSIONS', message: 'Admin access required: super_admin role' } });
@@ -200,7 +189,10 @@ export class AuthController {
         newValues: { username },
         ipAddress: req.ip ?? null,
       });
-      res.status(401).json({ error: { code: 'AUTH_ERROR', message: error.message } });
+      const statusCode =
+        typeof error?.statusCode === 'number' ? error.statusCode : 401;
+      const code = typeof error?.code === 'string' ? error.code : 'AUTH_ERROR';
+      res.status(statusCode).json({ error: { code, message: error.message } });
     }
   };
 

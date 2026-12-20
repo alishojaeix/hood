@@ -1,7 +1,7 @@
-import { BaseRepository } from './baseRepository';
-import { query } from '../utils/db';
-import { Customer } from '../types';
-import { toCamelCaseObject } from '../utils/caseMapper';
+import { BaseRepository } from './baseRepository.js';
+import { query } from '../utils/db.js';
+import { Customer } from '../types/index.js';
+import { toCamelCaseObject } from '../utils/caseMapper.js';
 
 export interface CustomerRow extends Customer {
   id: string;

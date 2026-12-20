@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
-import { query } from '../utils/db';
-import { mapInquiryToApi } from '../utils/apiMappers';
+import { query } from '../utils/db.js';
+import { mapInquiryToApi } from '../utils/apiMappers.js';
 
 export class InquiryController {
   create = async (req: Request, res: Response): Promise<void> => {

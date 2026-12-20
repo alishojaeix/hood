@@ -1,5 +1,5 @@
-import { query } from '../utils/db';
-import { config } from '../config';
+import { query } from '../utils/db.js';
+import { config } from '../config/index.js';
 import * as crypto from 'crypto';
 
 export interface PasswordResetToken {

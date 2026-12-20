@@ -31,7 +31,7 @@ export function toCamelCaseObject<T = any>(value: unknown): T {
     return value.map((item) => toCamelCaseObject(item)) as T;
   }
 
-  if (value !== null && typeof value === 'object') {
+  if (isPlainObject(value)) {
     const result: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value)) {
       result[toCamelCase(key)] = toCamelCaseObject(val);
@@ -39,5 +39,13 @@ export function toCamelCaseObject<T = any>(value: unknown): T {
     return result as T;
   }
 
+  // Preserve non-plain objects (Date, Buffer, etc.) as-is. Recursing into
+  // them previously converted database Date values into empty objects.
   return value as T;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object') return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }

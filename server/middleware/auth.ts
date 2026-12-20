@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { config } from '../config';
-import { UserRole } from '../types';
-import { query } from '../utils/db';
+import { config } from '../config/index.js';
+import { UserRole } from '../types/index.js';
+import { query } from '../utils/db.js';
 
 interface AuthRequest extends Request {
   user?: {
@@ -14,6 +14,13 @@ interface AuthRequest extends Request {
 }
 
 export type { AuthRequest };
+
+interface TokenPayload {
+  id: string;
+  email?: string;
+  role?: UserRole;
+  sessionVersion?: number;
+}
 
 function extractToken(req: Request): string | null {
   const cookieToken = req.cookies?.sessionToken;
@@ -34,6 +41,55 @@ function cookieClearOptions() {
   };
 }
 
+function verifyToken(token: string): TokenPayload | null {
+  try {
+    const decoded = jwt.verify(token, config.sessionSecret);
+    if (typeof decoded !== 'object' || decoded === null) return null;
+    const payload = decoded as TokenPayload;
+    if (typeof payload.id !== 'string' || !payload.id) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the current DB user state for a token. Returns null when the
+ * account is missing/inactive, the session version was rotated, or the token
+ * does not carry the current session version. The role is always taken from
+ * the database so revoked/demoted accounts lose access immediately.
+ */
+async function resolveActiveSession(payload: TokenPayload): Promise<{
+  id: string;
+  email: string;
+  role: UserRole;
+  sessionVersion: number;
+} | null> {
+  const result = await query(
+    'SELECT email, role, session_version FROM users WHERE id = $1 AND is_active = true',
+    [payload.id]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+
+  const currentVersion = Number(row.session_version ?? 0);
+  if (
+    typeof payload.sessionVersion !== 'number' ||
+    payload.sessionVersion !== currentVersion
+  ) {
+    return null;
+  }
+
+  if (row.role !== 'super_admin' && row.role !== 'customer') return null;
+
+  return {
+    id: payload.id,
+    email: typeof row.email === 'string' ? row.email : payload.email ?? '',
+    role: row.role as UserRole,
+    sessionVersion: currentVersion,
+  };
+}
+
 export const authenticate = async (
   req: AuthRequest,
   res: Response,
@@ -48,37 +104,29 @@ export const authenticate = async (
     return;
   }
 
-  try {
-    const decoded = jwt.verify(token, config.sessionSecret) as {
-      id: string;
-      email: string;
-      role: UserRole;
-      sessionVersion?: number;
-    };
-
-    // Enforce session versioning so logout/login invalidates previous JWTs.
-    if (decoded.sessionVersion !== undefined) {
-      const result = await query('SELECT session_version FROM users WHERE id = $1 AND is_active = true', [decoded.id]);
-      if (result.rows.length === 0) {
-        res.clearCookie('sessionToken', cookieClearOptions());
-        res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid or expired session' } });
-        return;
-      }
-      const currentVersion = Number(result.rows[0].session_version ?? 0);
-      if (Number(decoded.sessionVersion) !== currentVersion) {
-        res.clearCookie('sessionToken', cookieClearOptions());
-        res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Session has been invalidated' } });
-        return;
-      }
-    }
-
-    req.user = decoded;
-    next();
-  } catch {
+  const decoded = verifyToken(token);
+  if (!decoded) {
     res.clearCookie('sessionToken', cookieClearOptions());
     res.status(401).json({
       error: { code: 'UNAUTHORIZED', message: 'Invalid or expired session' },
     });
+    return;
+  }
+
+  try {
+    const sessionUser = await resolveActiveSession(decoded);
+    if (!sessionUser) {
+      res.clearCookie('sessionToken', cookieClearOptions());
+      res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message: 'Session has been invalidated' },
+      });
+      return;
+    }
+
+    req.user = sessionUser;
+    next();
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -100,22 +148,27 @@ export const authorize = (...allowedRoles: UserRole[]) => {
   };
 };
 
-export const optionalAuth = (
+/**
+ * Optionally populates req.user for public routes. Invalid, expired, revoked,
+ * inactive, or stale-version tokens are ignored (treated as anonymous).
+ */
+export const optionalAuth = async (
   req: AuthRequest,
   _res: Response,
   next: NextFunction
-): void => {
+): Promise<void> => {
   const token = extractToken(req);
   if (token) {
-    try {
-      const decoded = jwt.verify(token, config.sessionSecret) as {
-        id: string;
-        email: string;
-        role: UserRole;
-      };
-      req.user = decoded;
-    } catch {
-      // Ignore invalid tokens for optional auth
+    const decoded = verifyToken(token);
+    if (decoded) {
+      try {
+        const sessionUser = await resolveActiveSession(decoded);
+        if (sessionUser) {
+          req.user = sessionUser;
+        }
+      } catch {
+        // Ignore lookup failures for optional auth; treat as anonymous.
+      }
     }
   }
   next();

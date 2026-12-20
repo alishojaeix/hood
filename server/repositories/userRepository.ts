@@ -1,7 +1,7 @@
-import { BaseRepository } from './baseRepository';
-import { query } from '../utils/db';
-import { User, UserRole } from '../types';
-import { toCamelCaseObject } from '../utils/caseMapper';
+import { BaseRepository } from './baseRepository.js';
+import { query } from '../utils/db.js';
+import { User, UserRole } from '../types/index.js';
+import { toCamelCaseObject } from '../utils/caseMapper.js';
 
 export class UserRepository extends BaseRepository<User> {
   constructor() {
@@ -33,7 +33,7 @@ export class UserRepository extends BaseRepository<User> {
       `INSERT INTO users (email, password_hash, role)
        VALUES ($1, $2, $3)
        RETURNING *`,
-      [userData.email, userData.passwordHash, userData.role || 'editor']
+      [userData.email, userData.passwordHash, userData.role || 'customer']
     );
     return toCamelCaseObject(result.rows[0]);
   }

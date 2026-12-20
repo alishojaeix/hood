@@ -1,11 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { authApi, AuthResponse, LoginRequest, AdminLoginRequest, RegisterRequest } from '../services/api';
+import { authApi, AuthUser } from '../services/api';
 
-interface User {
-  id: string;
-  email: string;
-  role: string;
-}
+type User = AuthUser;
 
 interface AuthContextType {
   user: User | null;
@@ -49,9 +45,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const result = await authApi.login({ email, password });
-      // Extract CSRF token from response for subsequent requests
-      if (result.data.csrfToken) {
-        setCsrfToken(result.data.csrfToken);
+      // Extract CSRF token from the top-level response for subsequent requests
+      if (result.csrfToken) {
+        setCsrfToken(result.csrfToken);
       }
       setUser(result.data.user);
     } catch (err: any) {
@@ -64,9 +60,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const result = await authApi.adminLogin({ username, password });
-      // Extract CSRF token from response for subsequent requests
-      if (result.data.csrfToken) {
-        setCsrfToken(result.data.csrfToken);
+      // Extract CSRF token from the top-level response for subsequent requests
+      if (result.csrfToken) {
+        setCsrfToken(result.csrfToken);
       }
       setUser(result.data.user);
     } catch (err: any) {
@@ -79,9 +75,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const result = await authApi.register({ email, password, role });
-      // Extract CSRF token from response for subsequent requests
-      if (result.data.csrfToken) {
-        setCsrfToken(result.data.csrfToken);
+      // Extract CSRF token from the top-level response for subsequent requests
+      if (result.csrfToken) {
+        setCsrfToken(result.csrfToken);
       }
       setUser(result.data.user);
     } catch (err: any) {

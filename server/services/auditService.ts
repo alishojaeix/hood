@@ -1,4 +1,4 @@
-import { query } from '../utils/db';
+import { query } from '../utils/db.js';
 import { Request } from 'express';
 
 export interface AuditLogEntry {
