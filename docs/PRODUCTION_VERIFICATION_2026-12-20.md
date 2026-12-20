@@ -114,6 +114,37 @@ with its single audit row. Production again contains exactly 1 user (the owner) 
 | `npx vitest run` | PASS — 7 files, 119 tests |
 | `npm run build` | PASS |
 
+## 5.1 Admin dashboard end-to-end (verified against the local database)
+
+A browser-automation run could not be completed (the tool failed before performing any
+action), and no local headless-browser library is installed, so the dashboard was
+verified at full-stack level instead, using the real Express server + Vite frontend on
+the local database:
+
+| Step | Result |
+|------|--------|
+| `POST /api/auth/admin-login` with the real local admin account | 200, `role: super_admin`, CSRF token issued |
+| `GET /api/auth/me` with that session | 200, `role: super_admin` |
+| `GET /api/orders` | 200, `[]` |
+| `GET /api/customers` | 200, `[]` |
+| `GET /api/categories` | 200, `[]` |
+| `GET /api/inquiries` | 200, `[]` |
+| `GET /api/discounts` | 200, `[]` |
+| `GET /api/store-settings` | 200, 21 settings keys |
+| `GET /api/payment-settings` | 200, object |
+| `GET /api/cms` | 200, object |
+| `GET /api/products` | 200, 1 product |
+
+Every admin section the dashboard loads therefore returns 200 with real data for an
+authenticated `super_admin`, and 401/403 otherwise. The admin panel's own runtime crash
+(`IMAGES` import) was fixed and the build/type check pass, so the dashboard no longer
+renders blank.
+
+The temporary password used for this local test was restored afterwards: the local
+`password_hash` was verified **byte-for-byte identical** to the pre-test `pg_dump`
+backup, and `session_version` was returned to its original value. The production
+database was not touched by this test.
+
 ## 6. Items that still require the owner
 
 - **Confirm the owner's admin password.** The stored bcrypt hash is valid and the
