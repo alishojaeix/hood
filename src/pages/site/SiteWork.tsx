@@ -3,6 +3,7 @@ import { useStore } from '../../context/StoreContext';
 import { PortfolioProject, Product } from '../../types';
 import { SilentVideoPreview } from '../../components/SilentVideoPreview';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
+import { resolveTelegramUrl } from '../../utils/telegram';
 
 const FILTER_TAGS = ['همه', 'سه‌بعدی', 'وب‌جی‌ال', 'موشن', 'طراحی وب'] as const;
 
@@ -142,7 +143,7 @@ export const SiteWork: React.FC = () => {
               ) : (
                 <div className="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40">
                   <a
-                    href={storeSettings.telegramLink}
+                    href={resolveTelegramUrl(storeSettings.telegramLink)}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
@@ -319,7 +320,7 @@ export const SiteWork: React.FC = () => {
                   </div>
                   <div className="flex flex-wrap items-center gap-gutter-sm">
                     <a
-                      href={storeSettings.telegramLink}
+                      href={resolveTelegramUrl(storeSettings.telegramLink)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-gutter-md py-2 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface"

@@ -3,6 +3,7 @@ import { useStore } from '../../context/StoreContext';
 import { PortfolioProject } from '../../types';
 import { SafeImage } from '../../components/SafeImage';
 import { SilentVideoPreview } from '../../components/SilentVideoPreview';
+import { resolveTelegramUrl } from '../../utils/telegram';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
 
 export const SiteHome: React.FC = () => {
@@ -263,7 +264,7 @@ export const SiteHome: React.FC = () => {
 
                   <div className="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40">
                     <a
-                      href={selectedProduct.telegramLink}
+                      href={resolveTelegramUrl(storeSettings.telegramLink || selectedProduct.telegramLink)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-gutter-md py-2 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface whitespace-nowrap cursor-pointer"

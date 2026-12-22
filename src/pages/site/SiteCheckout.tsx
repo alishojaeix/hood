@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { SafeImage } from '../../components/SafeImage';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
+import { resolveTelegramUrl } from '../../utils/telegram';
 
 type CheckoutStep = 1 | 2 | 3;
 
@@ -574,7 +575,7 @@ export const SiteCheckout: React.FC = () => {
                 </button>
 
                 <a
-                  href={storeSettings.telegramLink}
+                  href={resolveTelegramUrl(storeSettings.telegramLink)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-label text-label-md font-bold flex items-center justify-center gap-2 transition-colors"

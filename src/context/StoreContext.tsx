@@ -33,6 +33,7 @@ import {
   INITIAL_STORE_SETTINGS,
 } from '../data/seedData';
 import { toFriendlyPersianMessage, extractApiError } from '../utils/apiErrors';
+import { resolveTelegramHandle, resolveTelegramUrl } from '../utils/telegram';
 
 interface ToastMessage {
   id: number;
@@ -262,7 +263,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? { page: 1, limit: 100 }
         : { status: 'published', page: 1, limit: 100 };
       const result = await productApi.getAll(params);
-      setProducts(result.data);
+      setProducts(
+        (result.data ?? []).map((p) => ({ ...p, telegramLink: resolveTelegramUrl(p.telegramLink) }))
+      );
       setProductsStatus({ loading: false, error: null });
     } catch (err: unknown) {
       const { message } = extractApiError(err);
@@ -356,7 +359,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPaymentSettingsStatus({ loading: true, error: null });
     try {
       const result = await paymentSettingsApi.get();
-      setPaymentSettings(result.data ?? INITIAL_PAYMENT_SETTINGS);
+      const merged = { ...INITIAL_PAYMENT_SETTINGS, ...(result.data ?? {}) };
+      setPaymentSettings({
+        ...merged,
+        telegramSupport: resolveTelegramHandle(merged.telegramSupport),
+      });
       setPaymentSettingsStatus({ loading: false, error: null });
     } catch (err: unknown) {
       const { message } = extractApiError(err);
@@ -368,7 +375,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setStoreSettingsStatus({ loading: true, error: null });
     try {
       const result = await storeSettingsApi.getAll();
-      setStoreSettings({ ...INITIAL_STORE_SETTINGS, ...(result.data ?? {}) });
+      const merged = { ...INITIAL_STORE_SETTINGS, ...(result.data ?? {}) };
+      setStoreSettings({ ...merged, telegramLink: resolveTelegramUrl(merged.telegramLink) });
       setStoreSettingsStatus({ loading: false, error: null });
     } catch (err: unknown) {
       const { message } = extractApiError(err);
@@ -712,7 +720,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const updatePaymentSettings = async (patch: Partial<PaymentSettings>) => {
     try {
       const result = await paymentSettingsApi.update(patch);
-      setPaymentSettings((prev) => ({ ...prev, ...result.data }));
+      const next = { ...paymentSettings, ...result.data };
+      setPaymentSettings({
+        ...next,
+        telegramSupport: resolveTelegramHandle(next.telegramSupport),
+      });
     } catch (err: unknown) {
       notify(toFriendlyPersianMessage(err), 'error');
     }
@@ -727,7 +739,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updates.push({ key, value: String(value) });
       }
       await storeSettingsApi.bulkUpdate({ updates });
-      setStoreSettings((prev) => ({ ...prev, ...patch }));
+      setStoreSettings((prev) => ({
+        ...prev,
+        ...patch,
+        ...(patch.telegramLink !== undefined
+          ? { telegramLink: resolveTelegramUrl(patch.telegramLink) }
+          : {}),
+      }));
     } catch (err: unknown) {
       notify(toFriendlyPersianMessage(err), 'error');
     }

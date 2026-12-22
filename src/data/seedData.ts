@@ -9,6 +9,7 @@ import {
   Product,
   StoreSettings,
 } from '../types';
+import { OFFICIAL_TELEGRAM_HANDLE, OFFICIAL_TELEGRAM_URL } from '../utils/telegram';
 
 export const IMAGES = {
   logo: 'https://lh3.googleusercontent.com/aida/ALJJyrCL4Q4HL6mG5tnHwoaSveLRsIXu_Pe9RyqHa_iiffybYXdhMPEwc9hWCgvFXH6Qw7UeqmjU4NrdQ1zbdj6t0mKTnmxjR2QWJsqmSqxcbEIoHNJ1WSw8yv0ZkWqn9-5oih2Hb7kND9EoGya3iCNPB-q9UA13d3YPwFOeNLKB3ADwQGSeSyZaK8RbIovdbtZJ74hRmWv4K36unud60GSkgDJhftwdEF3yeXYZOC83Anl-DzVnrfQsZjvvwY0',
@@ -121,7 +122,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     bestseller: true,
     isNew: true,
     salesCount: 42,
-    telegramLink: 'https://t.me/Alishojaeix',
+    telegramLink: OFFICIAL_TELEGRAM_URL,
     seoTitle: 'خرید قالب فروشگاهی مینیمال آلیمُدز | ALIMODES',
     slug: 'minimal-studio-pro-template',
     metaDescription:
@@ -148,7 +149,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     bestseller: true,
     isNew: false,
     salesCount: 31,
-    telegramLink: 'https://t.me/Alishojaeix',
+    telegramLink: OFFICIAL_TELEGRAM_URL,
     seoTitle: 'قالب فروشگاهی مونو ادیتوریال | ALIMODES',
     slug: 'mono-editorial-storefront',
     metaDescription: 'قالب فروشگاهی مونو ادیتوریال با طراحی مینیمال و ریسپانسیو.',
@@ -174,7 +175,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     bestseller: true,
     isNew: false,
     salesCount: 27,
-    telegramLink: 'https://t.me/Alishojaeix',
+    telegramLink: OFFICIAL_TELEGRAM_URL,
     seoTitle: 'قالب پورتفولیو دارک آژانس | ALIMODES',
     slug: 'dark-agency-portfolio',
     metaDescription: 'قالب پورتفولیو دارک آژانس با صحنه‌های WebGL و Three.js.',
@@ -200,7 +201,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     bestseller: false,
     isNew: true,
     salesCount: 14,
-    telegramLink: 'https://t.me/Alishojaeix',
+    telegramLink: OFFICIAL_TELEGRAM_URL,
     seoTitle: 'پکیج اختصاصی Work Pro | ALIMODES',
     slug: 'work-pro-bundle',
     metaDescription: 'پکیج اختصاصی Work Pro برای راه‌اندازی سریع استودیو و فروشگاه.',
@@ -316,7 +317,7 @@ export const INITIAL_ORDERS: Order[] = [
     orderStatus: 'suspended',
     shippingStatus: 'not_sent',
     destinationCard: '6037 9974 3498 8953',
-    paymentMethod: 'تلگرام (@Alishojaeix)',
+    paymentMethod: `تلگرام (${OFFICIAL_TELEGRAM_HANDLE})`,
     shippingMethod: 'تحویل آنی فایل',
     adminNote: 'در انتظار تایید تلگرام.',
   },
@@ -439,7 +440,7 @@ export const INITIAL_CMS: CMSData = {
   campaign1Product: 'قالب فروشگاهی مینیمال آلیمُدز',
   campaign1Cta: 'خرید با تخفیف',
   campaign2Title: 'طراحی اختصاصی وب‌سایت برای کسب‌وکار شما',
-  campaign2Subtitle: 'سفارش در تلگرام (@Alishojaeix)',
+  campaign2Subtitle: `سفارش در تلگرام (${OFFICIAL_TELEGRAM_HANDLE})`,
   campaign2Image: IMAGES.portfolioDark,
   featuredTitle: 'پروژه‌ها و قالب‌های منتخب استودیو',
   aboutHeadline: 'معماری تعاملی وب با دقت مهندسی و زیبایی‌شناسی مینیمال.',
@@ -454,7 +455,7 @@ export const INITIAL_CMS: CMSData = {
     },
     {
       q: 'آیا پشتیبانی نصب و شخصی‌سازی وجود دارد؟',
-      a: 'بله، تمامی قالب‌ها شامل ۳۰ روز پشتیبانی مستقیم از طریق تلگرام @Alishojaeix هستند.',
+      a: `بله، تمامی قالب‌ها شامل ۳۰ روز پشتیبانی مستقیم از طریق تلگرام ${OFFICIAL_TELEGRAM_HANDLE} هستند.`,
     },
   ],
   footerCopyright: '© ۱۴۰۵ ALIMODES — تمامی حقوق محفوظ است',
@@ -467,7 +468,7 @@ export const INITIAL_PAYMENT_SETTINGS: PaymentSettings = {
   accountHolder: 'علی شجاعی',
   bankName: 'بانک ملی ایران',
   timeoutMinutes: 30,
-  telegramSupport: '@Alishojaeix',
+  telegramSupport: OFFICIAL_TELEGRAM_HANDLE,
   instructions:
     'پس از واریز مبلغ دقیق به کارت بالا، تصویر اسکرین‌شات فیش و شماره پیگیری را ثبت کنید تا پس از تطبیق واریز توسط مدیر، سفارش شما تایید شود.',
 };
@@ -477,7 +478,7 @@ export const INITIAL_STORE_SETTINGS: StoreSettings = {
   contactInfo: 'info@alimodes.ir — ۰۲۱-۸۸۰۰۰۰۰۰',
   currency: 'IRT',
   gatewayEnabled: true,
-  telegramLink: 'https://t.me/Alishojaeix',
+  telegramLink: OFFICIAL_TELEGRAM_URL,
   seoHomeTitle: 'ALIMODES | طراحی وب‌سایت و فروش قالب‌های استاندارد',
   canonicalUrl: 'https://alimodes.vercel.app',
   metaDescription:

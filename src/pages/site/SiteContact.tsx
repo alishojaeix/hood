@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
+import { resolveTelegramHandle, resolveTelegramUrl } from '../../utils/telegram';
 
 export const SiteContact: React.FC = () => {
   const { cms, paymentSettings, storeSettings, addInquiry, notify } = useStore();
@@ -70,13 +71,13 @@ export const SiteContact: React.FC = () => {
               تلگرام پشتیبانی و سفارش
             </span>
             <a
-              href={storeSettings.telegramLink}
+              href={resolveTelegramUrl(storeSettings.telegramLink)}
               target="_blank"
               rel="noopener noreferrer"
               dir="ltr"
               className="font-mono text-body-lg text-dark-on-surface hover:underline inline-block"
             >
-              {paymentSettings.telegramSupport}
+              {resolveTelegramHandle(paymentSettings.telegramSupport)}
             </a>
           </div>
         </div>
