@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { PortfolioProject } from '../../types';
 import { SafeImage } from '../../components/SafeImage';
+import { SilentVideoPreview } from '../../components/SilentVideoPreview';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
 
 export const SiteHome: React.FC = () => {
@@ -94,8 +95,9 @@ export const SiteHome: React.FC = () => {
               >
                 <div className="flex flex-col gap-gutter-md">
                   <div className="rounded-md overflow-hidden border border-dark-outline-variant/50 bg-dark-surface-container-lowest aspect-[16/10]">
-                    <SafeImage
-                      src={project.image}
+                    <SilentVideoPreview
+                      src={project.video}
+                      poster={project.image}
                       alt={project.title}
                       fallbackLabel={project.fallbackLabel}
                       className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
@@ -191,12 +193,22 @@ export const SiteHome: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="aspect-[16/9] bg-dark-surface-container-lowest border-b border-dark-outline-variant">
-              <SafeImage
-                src={selectedProject.image}
-                alt={selectedProject.title}
-                fallbackLabel={selectedProject.fallbackLabel}
-                className="w-full h-full object-cover"
-              />
+              {selectedProject.video ? (
+                <SilentVideoPreview
+                  src={selectedProject.video}
+                  poster={selectedProject.image}
+                  alt={selectedProject.title}
+                  fallbackLabel={selectedProject.fallbackLabel}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <SafeImage
+                  src={selectedProject.image}
+                  alt={selectedProject.title}
+                  fallbackLabel={selectedProject.fallbackLabel}
+                  className="w-full h-full object-cover"
+                />
+              )}
             </div>
             <div className="p-gutter-lg flex flex-col gap-gutter-md">
               <div className="flex items-start justify-between gap-gutter-md">

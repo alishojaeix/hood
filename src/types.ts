@@ -33,6 +33,7 @@ export interface PortfolioProject {
   fallbackLabel: string;
   linkedProductId?: string;
   liveUrl?: string;
+  video?: string;
 }
 
 export interface Product {
@@ -58,6 +59,7 @@ export interface Product {
   slug: string;
   metaDescription: string;
   mainImageAlt: string;
+  video?: string;
   selected?: boolean;
 }
 

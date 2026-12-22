@@ -1,30 +1,47 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { PortfolioProject, Product } from '../../types';
-import { SafeImage } from '../../components/SafeImage';
+import { SilentVideoPreview } from '../../components/SilentVideoPreview';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
 
 const FILTER_TAGS = ['همه', 'سه‌بعدی', 'وب‌جی‌ال', 'موشن', 'طراحی وب'] as const;
 
 export const SiteWork: React.FC = () => {
-  const { projects, products, storeSettings, addToCart, openCheckoutForProduct } = useStore();
+  const {
+    projects,
+    products,
+    productsStatus,
+    retryProducts,
+    storeSettings,
+    addToCart,
+    openCheckoutForProduct,
+  } = useStore();
   const [activeFilter, setActiveFilter] = useState<string>('همه');
   const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
   const [selectedProductModal, setSelectedProductModal] = useState<Product | null>(null);
 
+  const safeProjects = projects ?? [];
+  const safeProducts = products ?? [];
+
   const filtered =
     activeFilter === 'همه'
-      ? projects
-      : projects.filter((p) => p.tags.includes(activeFilter));
+      ? safeProjects
+      : safeProjects.filter((p) => p.tags.includes(activeFilter));
 
-  const linkedProduct = selectedProject?.linkedProductId
-    ? products.find((p) => p.id === selectedProject.linkedProductId) ?? products[0]
-    : products[0];
+  // Only resolve an explicit project ↔ product relationship. Never fall back to
+  // products[0]: products load asynchronously and may be empty, which used to
+  // crash the page with "Cannot read properties of undefined".
+  const getProductForProject = (project: PortfolioProject): Product | undefined =>
+    project.linkedProductId
+      ? safeProducts.find((p) => p.id === project.linkedProductId)
+      : undefined;
 
-  const getProductForProject = (project: PortfolioProject) =>
-    (project.linkedProductId
-      ? products.find((p) => p.id === project.linkedProductId)
-      : undefined) ?? products[0];
+  const getProjectForProduct = (productId: string) =>
+    safeProjects.find((p) => p.linkedProductId === productId);
+
+  const linkedProduct = selectedProject ? getProductForProject(selectedProject) : undefined;
+
+  const publishedProducts = safeProducts.filter((p) => p.status === 'published');
 
   return (
     <div className="flex-1 px-gutter-lg py-section max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-xl">
@@ -41,7 +58,7 @@ export const SiteWork: React.FC = () => {
           {FILTER_TAGS.map((tag) => {
             const isActive = activeFilter === tag;
             const label =
-              tag === 'همه' ? `همه (${toPersianDigits(projects.length)})` : tag;
+              tag === 'همه' ? `همه (${toPersianDigits(safeProjects.length)})` : tag;
             return (
               <button
                 key={tag}
@@ -60,11 +77,15 @@ export const SiteWork: React.FC = () => {
         </div>
       </header>
 
-      {/* Portfolio Projects Grid */}
+      {/* Template Cards Grid — data-driven from projects (with optional linked product) */}
+      {filtered.length === 0 ? (
+        <div className="rounded-lg border border-dark-outline-variant/40 bg-dark-surface-container-low p-gutter-xl text-center font-body text-body-md font-bold text-dark-on-surface-variant">
+          قالبی برای این دسته‌بندی ثبت نشده است.
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg">
         {filtered.map((project) => {
           const cardProduct = getProductForProject(project);
-          const effectivePrice = cardProduct.discountPrice ?? cardProduct.price;
           return (
             <article
               key={project.id}
@@ -73,8 +94,9 @@ export const SiteWork: React.FC = () => {
             >
               <div className="flex flex-col gap-gutter-sm">
                 <div className="w-full aspect-[16/10] rounded-md overflow-hidden bg-dark-surface-container-lowest">
-                  <SafeImage
-                    src={project.image}
+                  <SilentVideoPreview
+                    src={project.video}
+                    poster={project.image}
                     alt={project.title}
                     fallbackLabel={project.fallbackLabel}
                     className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
@@ -98,28 +120,43 @@ export const SiteWork: React.FC = () => {
                 </p>
               </div>
 
-              <div
-                className="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <span className="font-title text-title-md font-black text-dark-on-surface tabular-nums">
-                  {formatToman(effectivePrice, true)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openCheckoutForProduct(cardProduct.id)}
-                  className="inline-flex items-center gap-1.5 px-gutter-md py-1.5 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-extrabold hover:bg-dark-primary transition-colors cursor-pointer"
+              {cardProduct ? (
+                <div
+                  className="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <span>خرید قالب</span>
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                    shopping_bag
+                  <span className="font-title text-title-md font-black text-dark-on-surface tabular-nums">
+                    {formatToman(cardProduct.discountPrice ?? cardProduct.price, true)}
                   </span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => openCheckoutForProduct(cardProduct.id)}
+                    className="inline-flex items-center gap-1.5 px-gutter-md py-1.5 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-extrabold hover:bg-dark-primary transition-colors cursor-pointer"
+                  >
+                    <span>خرید قالب</span>
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      shopping_bag
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40">
+                  <a
+                    href={storeSettings.telegramLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="px-gutter-md py-1.5 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface"
+                  >
+                    استعلام در تلگرام
+                  </a>
+                </div>
+              )}
             </article>
           );
         })}
       </div>
+      )}
 
       {/* Storefront Templates Catalog Strip */}
       <section className="pt-gutter-xl border-t border-dark-outline-variant/40 flex flex-col gap-gutter-lg">
@@ -137,10 +174,30 @@ export const SiteWork: React.FC = () => {
           </span>
         </div>
 
+        {publishedProducts.length === 0 ? (
+          <div className="rounded-lg border border-dark-outline-variant/40 bg-dark-surface-container-low p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <span className="font-body text-body-md font-bold text-dark-on-surface-variant">
+              {productsStatus.loading
+                ? 'در حال بارگذاری قالب‌های فروشگاه…'
+                : productsStatus.error
+                ? 'فهرست محصولات فروشگاه در حال حاضر در دسترس نیست.'
+                : 'هنوز قالب منتشرشده‌ای در فروشگاه ثبت نشده است.'}
+            </span>
+            {!productsStatus.loading && productsStatus.error && (
+              <button
+                type="button"
+                onClick={() => void retryProducts()}
+                className="px-gutter-md py-1.5 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface cursor-pointer"
+              >
+                تلاش مجدد
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-          {products
-            .filter((p) => p.status === 'published')
-            .map((product) => (
+          {publishedProducts.map((product) => {
+              const linkedProject = getProjectForProduct(product.id);
+              return (
               <article
                 key={product.id}
                 onClick={() => setSelectedProductModal(product)}
@@ -148,8 +205,9 @@ export const SiteWork: React.FC = () => {
               >
                 <div className="flex flex-col gap-gutter-sm">
                   <div className="w-full aspect-[16/10] rounded-md overflow-hidden border border-dark-outline-variant/40">
-                    <SafeImage
-                      src={product.mainImage}
+                    <SilentVideoPreview
+                      src={linkedProject?.video ?? product.video}
+                      poster={product.mainImage}
                       alt={product.mainImageAlt}
                       fallbackLabel={product.model}
                       className="w-full h-full object-cover"
@@ -201,8 +259,10 @@ export const SiteWork: React.FC = () => {
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
         </div>
+        )}
       </section>
 
       {/* Bold Persian Modal for Project */}
@@ -217,8 +277,9 @@ export const SiteWork: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="aspect-[16/9] bg-dark-surface-container-lowest border-b border-dark-outline-variant">
-              <SafeImage
-                src={selectedProject.image}
+              <SilentVideoPreview
+                src={selectedProject.video}
+                poster={selectedProject.image}
                 alt={selectedProject.title}
                 fallbackLabel={selectedProject.fallbackLabel}
                 className="w-full h-full object-cover"
@@ -295,8 +356,9 @@ export const SiteWork: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="aspect-[16/9] bg-dark-surface-container-lowest border-b border-dark-outline-variant">
-              <SafeImage
-                src={selectedProductModal.mainImage}
+              <SilentVideoPreview
+                src={getProjectForProduct(selectedProductModal.id)?.video ?? selectedProductModal.video}
+                poster={selectedProductModal.mainImage}
                 alt={selectedProductModal.mainImageAlt}
                 fallbackLabel={selectedProductModal.model}
                 className="w-full h-full object-cover"

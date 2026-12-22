@@ -17,6 +17,15 @@ export const IMAGES = {
   ecommerceMono: 'https://lh3.googleusercontent.com/aida/ALJJyrBhLs79cL8Jmk3XPMNbrPjCTzy2ucT5xylPLsTNXKEojCpPKUKCXFXkLQ0Vo4bm36Hqoj9jbwLtIYElFpJoM5Wiil8gzyfq5Jbk9yL9NIo-Oa4GLaVqyvgklpIcFeDLvyoKGtYPiyk0rMY91-k-SX-_RyhxvGfEXm_wbtOZLCIOJ5_gKfSNLZIIF_BfJKChTbqi3p5O38ivY2Z6CKs1mwjmHPPstBQWlgaPJ-ikMaRD6184Jc-A9520IBPrf4J1OjH2',
 };
 
+export const VIDEO_ASSETS = {
+  project01: '/videos/project-01.mp4',
+  project02: '/videos/project-02.mp4',
+  project03: '/videos/project-03.mp4',
+  project04: '/videos/project-04.mp4',
+  project05: '/videos/project-05.mp4',
+  project06: '/videos/project-06.mp4',
+};
+
 export const INITIAL_PROJECTS: PortfolioProject[] = [
   {
     id: 'kalapa',
@@ -28,6 +37,7 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     image: IMAGES.minimalStudio,
     fallbackLabel: 'کالاپا سه‌بعدی',
     linkedProductId: 'prod-1',
+    video: VIDEO_ASSETS.project01,
   },
   {
     id: 'gravity',
@@ -39,6 +49,7 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     image: IMAGES.portfolioDark,
     fallbackLabel: 'گراویتی WebGL',
     linkedProductId: 'prod-3',
+    video: VIDEO_ASSETS.project02,
   },
   {
     id: 'laocoon',
@@ -50,6 +61,7 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     image: IMAGES.ecommerceMono,
     fallbackLabel: 'لائوکوئون',
     linkedProductId: 'prod-2',
+    video: VIDEO_ASSETS.project03,
   },
   {
     id: 'offform',
@@ -61,6 +73,7 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     image: IMAGES.minimalStudio,
     fallbackLabel: 'آف‌فرم',
     linkedProductId: 'prod-1',
+    video: VIDEO_ASSETS.project04,
   },
   {
     id: 'three-de-look',
@@ -72,6 +85,7 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     image: IMAGES.ecommerceMono,
     fallbackLabel: 'کت‌واک مجازی',
     linkedProductId: 'prod-2',
+    video: VIDEO_ASSETS.project05,
   },
   {
     id: 'loopstack',
@@ -83,6 +97,7 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     image: IMAGES.portfolioDark,
     fallbackLabel: 'لوپ‌استک',
     linkedProductId: 'prod-3',
+    video: VIDEO_ASSETS.project06,
   },
 ];
 
