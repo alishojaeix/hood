@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminLayout } from '../../components/AdminLayout';
-import { SafeImage } from '../../components/SafeImage';
-import { AdminDataState } from '../../components/AdminDataState';
 import { useStore } from '../../context/StoreContext';
-import { Product } from '../../types';
-import { formatToman, toPersianDigits } from '../../utils/formatters';
+import { Product, ProductMedia, ProductMediaType } from '../../types';
+import { productApi, productMediaApi } from '../../services/api';
+import { toFriendlyPersianMessage } from '../../utils/apiErrors';
+import { ProductMediaManager } from '../../components/admin/ProductMediaManager';
 
 const DEFAULT_PRODUCT: Partial<Product> = {
   name: '',
@@ -39,8 +39,7 @@ export const AdminProductEditor: React.FC = () => {
     navigate,
     retryCategories,
     editingProductId,
-    setEditingProductId,
-    isStaff,
+    refreshProducts,
   } = useStore();
 
   const existing = useMemo(
@@ -53,6 +52,10 @@ export const AdminProductEditor: React.FC = () => {
     if (!editingProductId) return;
     const found = products.find((p) => p.id === editingProductId);
     if (!found) return;
+    applyProductToForm(found);
+  }, [products, editingProductId]);
+
+  const applyProductToForm = (found: Product) => {
     setName(found.name);
     setModel(found.model);
     setSku(found.sku);
@@ -73,10 +76,44 @@ export const AdminProductEditor: React.FC = () => {
     setBestseller(found.bestseller);
     setIsNew(found.isNew);
     setTelegramLink(found.telegramLink);
-  }, [products, editingProductId]);
+  };
+
+  // Deep-link / refresh in edit mode: fetch the product when it is not in the
+  // already-loaded page of products.
+  useEffect(() => {
+    if (!editingProductId) return;
+    if (products.some((p) => p.id === editingProductId)) return;
+    let cancelled = false;
+    setIsLoadingEdit(true);
+    setEditError(null);
+    productApi
+      .getById(editingProductId)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data) applyProductToForm(res.data);
+        else setEditError('محصول یافت نشد.');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setEditError(toFriendlyPersianMessage(err));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingEdit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingProductId, products]);
 
   const [isLoadingEdit, setIsLoadingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+
+  // Files staged locally for a not-yet-created product (multi-part flow).
+  const [pendingFiles, setPendingFiles] = useState<Partial<Record<ProductMediaType, File[]>>>({});
+  // Media already attached (only relevant after creation or in edit mode).
+  const [media, setMedia] = useState<ProductMedia[]>([]);
+  const [savedId, setSavedId] = useState<string | null>(editingProductId);
 
   const [name, setName] = useState(DEFAULT_PRODUCT.name ?? '');
   const [model, setModel] = useState(DEFAULT_PRODUCT.model ?? '');
@@ -101,11 +138,6 @@ export const AdminProductEditor: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   // When navigating into edit mode for a product not yet loaded, fetch it.
-  useEffect(() => {
-    // This component is mounted when route is admin-product-editor.
-    // The editing product id is passed via navigation state in StoreContext,
-    // but here we derive from URL search param if present.
-  }, []);
 
   const numericPrice = Number(priceStr.replace(/[^0-9]/g, '')) || 0;
   const numericDiscount = Number(discountPriceStr.replace(/[^0-9]/g, '')) || 0;
@@ -141,6 +173,37 @@ export const AdminProductEditor: React.FC = () => {
     mainImageAlt: mainImageAlt.trim(),
   });
 
+  const handleStageFile = (type: ProductMediaType, file: File | null, removeIndex?: number) => {
+    setPendingFiles((prev) => {
+      const next = { ...prev };
+      const list = [...(next[type] ?? [])];
+      if (file) {
+        if (typeof removeIndex === 'number' && removeIndex >= 0) list[removeIndex] = file;
+        else list.push(file);
+      } else if (typeof removeIndex === 'number' && removeIndex >= 0) {
+        list.splice(removeIndex, 1);
+      } else {
+        list.length = 0;
+      }
+      if (list.length === 0) delete next[type];
+      else next[type] = list;
+      return next;
+    });
+  };
+
+  const uploadPendingMedia = async (productId: string): Promise<string | null> => {
+    for (const [type, files] of Object.entries(pendingFiles) as [ProductMediaType, File[]][]) {
+      for (const file of files ?? []) {
+        try {
+          await productMediaApi.upload(productId, type, file);
+        } catch (err) {
+          return `بارگذاری فایل «${file.name}» ناموفق بود: ${toFriendlyPersianMessage(err)}`;
+        }
+      }
+    }
+    return null;
+  };
+
   const handleSave = async (andView = false) => {
     if (saving) return;
 
@@ -170,56 +233,33 @@ export const AdminProductEditor: React.FC = () => {
     setSaving(true);
     try {
       const prod = buildProduct();
-      const saved = await saveProduct(prod);
-      if (saved) {
-        if (andView) {
-          navigate('admin-products');
-        } else {
-          navigate('admin-products');
-        }
-      }
-    } catch {
-      // saveProduct reports failure via notify.
+      // Images are owned by the product media manager (product_media rows are
+      // mirrored into main_image_url / product_images server-side). Omitting
+      // these legacy fields keeps existing manually-entered image URLs intact
+      // and prevents the save from overwriting media-managed galleries.
+      const {
+        mainImage: _mainImage,
+        gallery: _gallery,
+        ...productFields
+      } = prod;
+      const saved = await saveProduct(productFields as Product);
+      if (!saved) return;
+      setSavedId(saved.id);
+
+      // Persist any media staged for a product that did not exist when picked.
+      const mediaError = await uploadPendingMedia(saved.id);
+      if (mediaError) setEditError(mediaError);
+      setPendingFiles({});
+      await refreshProducts();
+      if (!mediaError) navigate('admin-products');
+      void andView;
+    } catch (err) {
+      // saveProduct already surfaces a toast; mirror it inline so the error is
+      // visible next to the form fields instead of being buried.
+      setEditError(toFriendlyPersianMessage(err));
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleAddGalleryItem = (url: string) => {
-    if (!url.trim()) return;
-    if (gallery.includes(url)) {
-      setEditError('این تصویر قبلاً در گالری است.');
-      return;
-    }
-    setGallery((prev) => [...prev, url.trim()]);
-    setEditError(null);
-  };
-
-  const handleRemoveGalleryItem = (index: number) => {
-    setGallery((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleFileUpload = (file: File) => {
-    const maxSizeMB = 5;
-    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowed.includes(file.type)) {
-      setEditError('فقط فایل‌های JPEG، PNG و WEBP مجاز هستند.');
-      return;
-    }
-    if (file.size > maxSizeMB * 1024 * 1024) {
-      setEditError(`حجم فایل نباید بیش از ${maxSizeMB} مگابایت باشد.`);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        handleAddGalleryItem(reader.result);
-      }
-    };
-    reader.onerror = () => {
-      setEditError('خطا در خواندن فایل تصویر.');
-    };
-    reader.readAsDataURL(file);
   };
 
   const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }));
@@ -251,13 +291,16 @@ export const AdminProductEditor: React.FC = () => {
         </>
       }
     >
-      <AdminDataState
-        loading={isLoadingEdit || categoriesStatus.loading}
-        error={editError || categoriesStatus.error}
-        items={[existing].filter(Boolean)}
-        emptyLabel="محصول یافت نشد."
-        onRetry={retryCategories}
-      >
+      {/* New products always render an empty, usable form. In edit mode only the
+          initial load of the selected product can block the form. */}
+      {(isLoadingEdit || categoriesStatus.loading) && isNewProduct ? (
+        <div className="flex items-center justify-center gap-gutter-sm py-gutter-xl text-light-on-surface-variant font-label text-label-md">
+          <span className="material-symbols-outlined animate-pulse" aria-hidden="true">
+            hourglass_empty
+          </span>
+          در حال بارگذاری اطلاعات محصول…
+        </div>
+      ) : (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -265,6 +308,17 @@ export const AdminProductEditor: React.FC = () => {
           }}
           className="grid grid-cols-1 xl:grid-cols-3 gap-gutter-lg items-start"
         >
+          {(editError || categoriesStatus.error) && (
+            <div
+              role="alert"
+              className="xl:col-span-3 flex items-start gap-gutter-sm rounded-md border border-light-error-container bg-light-error-container/40 px-gutter-md py-gutter-sm text-light-on-error-container font-body text-body-sm"
+            >
+              <span className="material-symbols-outlined text-body-lg" aria-hidden="true">
+                error
+              </span>
+              <span>{editError || categoriesStatus.error}</span>
+            </div>
+          )}
           {/* Right Column (2/3) */}
           <div className="xl:col-span-2 flex flex-col gap-gutter-lg">
             {/* Basic Info */}
@@ -326,102 +380,21 @@ export const AdminProductEditor: React.FC = () => {
               </div>
             </section>
 
-            {/* Product Images */}
+            {/* Product media: images, demo video, PDF manual, template ZIP */}
             <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <div>
-                  <h2 className="font-title text-title-lg text-light-on-surface">تصاویر محصول</h2>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">
-                    تصویر اصلی و گالری پیش‌نمایش
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low cursor-pointer">
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    upload
-                  </span>
-                  <span>آپلود تصویر</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      handleFileUpload(file);
-                    }}
-                  />
-                </label>
+              <div>
+                <h2 className="font-title text-title-lg text-light-on-surface">رسانه‌های محصول</h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  تصویر اصلی، تصاویر پیش‌نمایش، ویدیوی معرفی، فایل PDF راهنما و فایل ZIP قالب
+                </p>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-                <div className="md:col-span-1 flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md text-light-on-surface">تصویر اصلی</span>
-                  <div className="relative rounded-md overflow-hidden border border-light-outline-variant bg-light-surface-container-low aspect-[16/10]">
-                    {mainImage ? (
-                      <SafeImage src={mainImage} alt={mainImageAlt} className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center border border-dashed border-light-outline-variant rounded-md bg-light-surface-container-lowest text-light-on-surface-variant text-body-sm">
-                        بدون تصویر
-                      </div>
-                    )}
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setMainImage('')}
-                        aria-label="حذف تصویر اصلی"
-                        className="w-8 h-8 rounded-md bg-light-surface-container-lowest/90 text-light-error flex items-center justify-center cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                          delete
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="md:col-span-2 flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md text-light-on-surface">گالری تصاویر</span>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm">
-                    {gallery.map((imgUrl, idx) => (
-                      <div
-                        key={`${imgUrl}-${idx}`}
-                        className="relative rounded-md overflow-hidden border border-light-outline-variant aspect-[16/10]"
-                      >
-                        <SafeImage src={imgUrl} alt={`گالری ${idx + 1}`} className="w-full h-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveGalleryItem(idx)}
-                          aria-label="حذف تصویر گالری"
-                          className="absolute bottom-1.5 left-1.5 w-6 h-6 rounded-sm bg-light-surface-container-lowest/90 text-light-error flex items-center justify-center cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
-                            delete
-                          </span>
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const input = document.createElement('input');
-                        input.type = 'file';
-                        input.accept = 'image/*';
-                        input.onchange = (e) => {
-                          const f = (e.target as HTMLInputElement).files?.[0];
-                          if (f) handleFileUpload(f);
-                        };
-                        input.click();
-                      }}
-                      className="rounded-md border border-dashed border-light-outline bg-light-surface-container-low aspect-[16/10] flex flex-col items-center justify-center gap-1 text-light-on-surface-variant hover:border-light-primary hover:text-light-on-surface cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                        add_photo_alternate
-                      </span>
-                      <span className="font-label text-label-sm">افزودن به گالری</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ProductMediaManager
+                productId={savedId ?? existing?.id ?? ''}
+                staged={!savedId && !existing?.id}
+                pendingFiles={pendingFiles}
+                onStageFile={handleStageFile}
+                onMediaChange={setMedia}
+              />
             </section>
 
             {/* Pricing & Stock */}
@@ -590,7 +563,7 @@ export const AdminProductEditor: React.FC = () => {
             </section>
           </div>
         </form>
-      </AdminDataState>
+      )}
     </AdminLayout>
   );
 };

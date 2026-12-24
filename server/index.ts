@@ -22,6 +22,7 @@ import storeSettingsRoutes from './routes/storeSettings.js';
 import inquiryRoutes from './routes/inquiries.js';
 import paymentRoutes from './routes/payments.js';
 import uploadRoutes from './routes/uploads.js';
+import { mediaObjectRouter } from './routes/productMedia.js';
 
 export function createApp(): Application {
   const app = express();
@@ -107,6 +108,7 @@ export function createApp(): Application {
   app.use('/api/inquiries', inquiryRoutes);
   app.use('/api/payments', paymentRoutes);
   app.use('/api/uploads', uploadRoutes);
+  app.use('/api/media', mediaObjectRouter);
 
   // Error handlers
   app.use(notFoundHandler);

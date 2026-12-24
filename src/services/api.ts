@@ -164,7 +164,7 @@ export const authApi = {
 };
 
 // Products — uses types from ../types
-import { Product, Category, Order, Customer, DiscountCode, CMSData, PaymentSettings, StoreSettings, Inquiry } from '../types';
+import { Product, ProductMedia, ProductMediaType, Category, Order, Customer, DiscountCode, CMSData, PaymentSettings, StoreSettings, Inquiry } from '../types';
 
 export interface ProductListResponse {
   data: Product[];
@@ -192,6 +192,97 @@ export const productApi = {
   create: (data: Partial<Product>) => apiClient.post<{ data: Product }>('/products', data),
   update: (id: string, data: Partial<Product>) => apiClient.put<{ data: Product }>(`/products/${id}`, data),
   delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/products/${id}`),
+};
+
+export interface ProductMediaListResponse {
+  data: ProductMedia[];
+}
+
+export interface MediaUploadOptions {
+  /** Upload progress callback (0-100), only available when XHR is used. */
+  onProgress?: (percent: number) => void;
+}
+
+function uploadMediaFile(
+  method: 'POST' | 'PUT',
+  path: string,
+  formData: FormData,
+  options: MediaUploadOptions = {}
+): Promise<{ data: ProductMedia }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `${API_BASE}${path}`, true);
+    xhr.withCredentials = true;
+
+    const match = document.cookie.match(/(^| )csrfToken=([^;]+)/);
+    if (match) xhr.setRequestHeader('X-CSRF-Token', match[2]);
+
+    xhr.upload.onprogress = (e) => {
+      if (options.onProgress && e.lengthComputable) {
+        options.onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      let body: any = {};
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+      } catch {
+        body = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        options.onProgress?.(100);
+        resolve(body as { data: ProductMedia });
+        return;
+      }
+      const nested = body?.error;
+      const message =
+        (typeof nested === 'object' && nested?.message) ||
+        (typeof nested === 'string' ? nested : '') ||
+        body?.message ||
+        `API error: ${xhr.status}`;
+      const err = new Error(message) as ApiError;
+      err.status = xhr.status;
+      err.code = body?.error?.code;
+      reject(err);
+    };
+
+    xhr.onerror = () => {
+      const err = new Error('ارتباط با سرور برقرار نشد.') as ApiError;
+      reject(err);
+    };
+
+    xhr.send(formData);
+  });
+}
+
+export const productMediaApi = {
+  list: (productId: string) =>
+    apiClient.get<ProductMediaListResponse>(`/products/${productId}/media`),
+  upload: (productId: string, mediaType: ProductMediaType, file: File, options: MediaUploadOptions = {}) => {
+    const formData = new FormData();
+    formData.append('mediaType', mediaType);
+    formData.append('file', file);
+    return uploadMediaFile('POST', `/products/${productId}/media`, formData, options);
+  },
+  replace: (productId: string, mediaId: string, file: File, options: MediaUploadOptions = {}) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return uploadMediaFile('PUT', `/products/${productId}/media/${mediaId}`, formData, options);
+  },
+  remove: (productId: string, mediaId: string) =>
+    apiClient.delete<{ data: { id: string } }>(`/products/${productId}/media/${mediaId}`),
+  reorder: (productId: string, orderedIds: string[]) =>
+    apiClient.patch<{ data: ProductMedia[] }>(`/products/${productId}/media/reorder`, { orderedIds }),
+  storageInfo: (productId: string) =>
+    apiClient.get<{
+      data: {
+        driver: 'local' | 'supabase';
+        bucket: string | null;
+        persistent: boolean;
+        maxBytes: Record<ProductMediaType, number>;
+      };
+    }>(`/products/${productId}/media/storage-info`),
 };
 
 export interface CategoryListResponse {

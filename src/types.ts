@@ -63,6 +63,31 @@ export interface Product {
   selected?: boolean;
 }
 
+/** Media types supported per product (mirrors server/config/media.ts). */
+export type ProductMediaType =
+  | 'main_image'
+  | 'gallery_image'
+  | 'demo_video'
+  | 'manual_pdf'
+  | 'template_zip';
+
+/** A stored product media record as returned by /api/products/:id/media. */
+export interface ProductMedia {
+  id: string;
+  productId: string;
+  mediaType: ProductMediaType;
+  originalFilename: string;
+  mimeType: string;
+  sizeBytes: number;
+  displayOrder: number;
+  altText: string;
+  /** Renderable URL for images/video; empty for private files (PDF/ZIP). */
+  url: string;
+  /** Authenticated download endpoint (works for every media type). */
+  downloadUrl: string;
+  createdAt: string;
+}
+
 export interface Category {
   id: string;
   order: number;

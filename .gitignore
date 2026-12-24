@@ -13,3 +13,6 @@ backups/
 .tmp_vercel_sim/
 # Throwaway diagnostic/probe scripts created during investigations
 scripts/_*
+# Local product media storage (dev fallback for Supabase Storage) and legacy uploads
+server/media/
+server/uploads/

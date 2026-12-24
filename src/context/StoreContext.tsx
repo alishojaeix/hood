@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useCallback, useEffect, useState } from 'react';
+import React, { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import {
   CMSData,
@@ -63,6 +63,8 @@ interface StoreContextValue {
   products: Product[];
   productsStatus: ServerStateStatus;
   retryProducts: () => Promise<void>;
+  /** Re-fetches the products list from the API (used after create/update). */
+  refreshProducts: () => Promise<void>;
   saveProduct: (product: Product) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
   toggleProductSelected: (id: string) => void;
@@ -180,6 +182,24 @@ function routeFromPathname(pathname: string): RouteId | null {
   return null;
 }
 
+/**
+ * Extracts the product id being edited from the URL path.
+ * `/admin/products/<id>/edit` -> "<id>", `/admin/products/new` -> null.
+ */
+function editingProductIdFromPathname(pathname: string): string | null {
+  const normalized = normalizePathname(pathname);
+  const match = normalized.match(/^\/admin\/products\/([^/]+)\/edit$/);
+  if (!match) return null;
+  if (match[1] === 'new') return null;
+  return decodeURIComponent(match[1]);
+}
+
+/** Builds the URL path for the product editor. */
+function productEditorPath(id: string | null): string {
+  if (!id) return '/admin/products/new';
+  return `/admin/products/${encodeURIComponent(id)}/edit`;
+}
+
 function initialRoute(): RouteId {
   if (typeof window === 'undefined') return 'site-home';
   return routeFromPathname(window.location.pathname) ?? 'site-home';
@@ -190,7 +210,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const isStaff = user?.role === 'super_admin';
 
   const [route, setRoute] = useState<RouteId>(initialRoute);
-  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [editingProductId, setEditingProductIdState] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : editingProductIdFromPathname(window.location.pathname)
+  );
+  // Mirrors editingProductId synchronously so navigate() sees an id set in the
+  // same event handler (setEditingProductId(id) then navigate('admin-product-editor')).
+  const editingProductIdRef = useRef<string | null>(editingProductId);
   const [checkoutProductId, setCheckoutProductId] = useState<string | null>(null);
   const [settingsSectionAnchor, setSettingsSectionAnchor] = useState<string | null>(null);
 
@@ -248,6 +273,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         window.history.replaceState(null, '', '/');
         setRoute('site-home');
       }
+      setEditingProductIdState(editingProductIdFromPathname(window.location.pathname));
     };
     syncFromLocation();
     window.addEventListener('popstate', syncFromLocation);
@@ -440,10 +466,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // --- Navigation ---
 
+  /**
+   * Sets the product being edited and keeps the URL in sync so a page refresh
+   * or deep link restores the same editor state.
+   */
+  const setEditingProductId = useCallback((id: string | null) => {
+    editingProductIdRef.current = id;
+    setEditingProductIdState(id);
+    if (typeof window !== 'undefined') {
+      const nextPath = productEditorPath(id);
+      if (normalizePathname(window.location.pathname) !== normalizePathname(nextPath)) {
+        window.history.pushState({ route: 'admin-product-editor' }, '', nextPath);
+      }
+    }
+  }, []);
+
   const navigate = useCallback((next: RouteId) => {
     setRoute(next);
     if (typeof window !== 'undefined') {
-      const path = ROUTE_PATHS[next] ?? '/';
+      const path =
+        next === 'admin-product-editor'
+          ? productEditorPath(editingProductIdRef.current)
+          : ROUTE_PATHS[next] ?? '/';
       if (normalizePathname(window.location.pathname) !== path) {
         window.history.pushState({ route: next }, '', path);
       }
@@ -499,7 +543,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveProduct = async (product: Product): Promise<Product> => {
     try {
-      const exists = products.some((p) => p.id === product.id);
+      // An empty id always means "create". A non-empty id only means "update"
+      // when the product actually exists in the loaded list (or the server
+      // confirms it) — never infer from a stray id alone.
+      const hasRealId = Boolean(product.id && product.id.trim());
+      const exists = hasRealId && products.some((p) => p.id === product.id);
       const result = exists
         ? await productApi.update(product.id, product)
         : await productApi.create(product);
@@ -786,6 +834,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         products,
         productsStatus,
         retryProducts: fetchProducts,
+        refreshProducts: fetchProducts,
         saveProduct,
         deleteProduct,
         toggleProductSelected,

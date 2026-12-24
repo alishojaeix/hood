@@ -57,10 +57,10 @@ export function toFriendlyPersianMessage(err: unknown): string {
     case 429:
       return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی صبر کنید و دوباره تلاش کنید.';
     case 500:
-      return 'خطای داخلی سرور رخ داد. لطفاًafterاچل دوباره تلاش نمایید.';
+      return 'خطای داخلی سرور رخ داد. لطفاً چند لحظه بعد دوباره تلاش نمایید.';
     case 502:
     case 503:
-      return 'سرور در دسترس نیست. لطفاً αργότερα دوباره تلاش کنید.';
+      return 'سرور در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.';
     default:
       if (message) {
         // Truncate long internal messages to avoid leaking implementation details.
