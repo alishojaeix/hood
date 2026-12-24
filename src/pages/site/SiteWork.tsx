@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { PortfolioProject, Product } from '../../types';
 import { SilentVideoPreview } from '../../components/SilentVideoPreview';
+import { ProductPreviewModal } from '../../components/ProductPreviewModal';
 import { formatToman, toPersianDigits } from '../../utils/formatters';
 import { resolveTelegramUrl } from '../../utils/telegram';
 
@@ -347,87 +348,11 @@ export const SiteWork: React.FC = () => {
 
       {/* Bold Persian Modal for Product Template */}
       {selectedProductModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-gutter-md"
-          onClick={() => setSelectedProductModal(null)}
-        >
-          <div
-            dir="rtl"
-            className="w-full max-w-2xl rounded-lg border border-dark-outline-variant bg-dark-surface-container-low overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="aspect-[16/9] bg-dark-surface-container-lowest border-b border-dark-outline-variant">
-              <SilentVideoPreview
-                src={getProjectForProduct(selectedProductModal.id)?.video ?? selectedProductModal.video}
-                poster={selectedProductModal.mainImage}
-                alt={selectedProductModal.mainImageAlt}
-                fallbackLabel={selectedProductModal.model}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="p-gutter-lg flex flex-col gap-gutter-md">
-              <div className="flex items-start justify-between gap-gutter-md">
-                <div>
-                  <span className="font-label text-label-md font-bold text-dark-on-surface-variant">
-                    کد قالب: {selectedProductModal.model} · دسته‌بندی: {selectedProductModal.category}
-                  </span>
-                  <h3 className="font-headline text-headline-md font-black text-dark-on-surface mt-1">
-                    {selectedProductModal.name}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedProductModal(null)}
-                  aria-label="بستن پنجره"
-                  className="w-9 h-9 rounded-md border border-dark-outline-variant text-dark-on-surface hover:bg-dark-surface-container flex items-center justify-center cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
-                </button>
-              </div>
-              <p className="font-body text-body-md font-bold text-dark-on-surface">
-                {selectedProductModal.shortDescription}
-              </p>
-              <p className="font-body text-body-sm font-medium text-dark-on-surface-variant">
-                {selectedProductModal.fullDescription}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-sm border-t border-dark-outline-variant/40">
-                <div className="flex flex-col">
-                  {selectedProductModal.discountPrice && (
-                    <span className="font-body text-body-sm line-through text-dark-on-surface-variant tabular-nums">
-                      {formatToman(selectedProductModal.price)}
-                    </span>
-                  )}
-                  <span className="font-headline text-headline-md font-black text-dark-on-surface tabular-nums">
-                    {formatToman(selectedProductModal.discountPrice ?? selectedProductModal.price)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-gutter-sm">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addToCart(selectedProductModal.id, false);
-                      setSelectedProductModal(null);
-                    }}
-                    className="px-gutter-md py-2 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface cursor-pointer"
-                  >
-                    افزودن به سبد خرید
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = selectedProductModal.id;
-                      setSelectedProductModal(null);
-                      openCheckoutForProduct(id);
-                    }}
-                    className="px-gutter-lg py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-black hover:bg-dark-primary cursor-pointer"
-                  >
-                    خرید قالب و تسویه حساب
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ProductPreviewModal
+          product={selectedProductModal}
+          onClose={() => setSelectedProductModal(null)}
+          onBuyTemplate={() => openCheckoutForProduct(selectedProductModal!.id)}
+        />
       )}
     </div>
   );

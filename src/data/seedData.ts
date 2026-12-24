@@ -25,6 +25,8 @@ export const VIDEO_ASSETS = {
   project04: '/videos/project-04.mp4',
   project05: '/videos/project-05.mp4',
   project06: '/videos/project-06.mp4',
+  project07: '/videos/project-07.mp4',
+  project08: '/videos/project-08.mp4',
 };
 
 export const INITIAL_PROJECTS: PortfolioProject[] = [
@@ -99,6 +101,30 @@ export const INITIAL_PROJECTS: PortfolioProject[] = [
     fallbackLabel: 'لوپ‌استک',
     linkedProductId: 'prod-3',
     video: VIDEO_ASSETS.project06,
+  },
+  {
+    id: 'nexus',
+    title: 'نکسوس — ریتم متحرک',
+    tags: ['موشن', 'سه‌بعدی'],
+    year: '۱۴۰۵',
+    description:
+      'تجربه سینمایی تک‌صفحه‌ای با حرکات تدریجی، تایپوگرافی زنده و ریتمی ماندگار که اعجاز حرکت را در مرکز کار می‌برد.',
+    image: IMAGES.ecommerceMono,
+    fallbackLabel: 'نکسوس',
+    linkedProductId: 'prod-1',
+    video: VIDEO_ASSETS.project07,
+  },
+  {
+    id: 'kinetic-scape',
+    title: 'کینتیسکاپ — حرکت بدون شکست',
+    tags: ['وب‌جی‌ال', 'طراحی وب'],
+    year: '۱۴۰۵',
+    description:
+      'صفحه تعاملی با شبکه‌های برجسته و واکنش‌های نرم که حرکت کاربر را به تصویر می‌کشد و عمق را در کنار هم می‌آورد.',
+    image: IMAGES.minimalStudio,
+    fallbackLabel: 'کینتیسکاپ',
+    linkedProductId: 'prod-2',
+    video: VIDEO_ASSETS.project08,
   },
 ];
 

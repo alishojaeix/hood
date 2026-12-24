@@ -28,6 +28,7 @@ const DEFAULT_PRODUCT: Partial<Product> = {
   slug: '',
   metaDescription: '',
   mainImageAlt: '',
+  livePreviewUrl: '',
 };
 
 export const AdminProductEditor: React.FC = () => {
@@ -71,6 +72,7 @@ export const AdminProductEditor: React.FC = () => {
     setSlug(found.slug);
     setMetaDescription(found.metaDescription);
     setMainImageAlt(found.mainImageAlt);
+    setLivePreviewUrl(found.livePreviewUrl ?? '');
     setStatus(found.status);
     setFeatured(found.featured);
     setBestseller(found.bestseller);
@@ -130,6 +132,7 @@ export const AdminProductEditor: React.FC = () => {
   const [slug, setSlug] = useState(DEFAULT_PRODUCT.slug ?? '');
   const [metaDescription, setMetaDescription] = useState(DEFAULT_PRODUCT.metaDescription ?? '');
   const [mainImageAlt, setMainImageAlt] = useState(DEFAULT_PRODUCT.mainImageAlt ?? '');
+  const [livePreviewUrl, setLivePreviewUrl] = useState(DEFAULT_PRODUCT.livePreviewUrl ?? '');
   const [status, setStatus] = useState<Product['status']>('draft');
   const [featured, setFeatured] = useState(DEFAULT_PRODUCT.featured ?? false);
   const [bestseller, setBestseller] = useState(DEFAULT_PRODUCT.bestseller ?? false);
@@ -171,6 +174,7 @@ export const AdminProductEditor: React.FC = () => {
     slug: slug.trim(),
     metaDescription: metaDescription.trim(),
     mainImageAlt: mainImageAlt.trim(),
+    livePreviewUrl: livePreviewUrl.trim(),
   });
 
   const handleStageFile = (type: ProductMediaType, file: File | null, removeIndex?: number) => {
@@ -492,6 +496,16 @@ export const AdminProductEditor: React.FC = () => {
                     value={mainImageAlt}
                     onChange={(e) => setMainImageAlt(e.target.value)}
                     className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface"
+                  />
+                </label>
+                <label className="flex flex-col gap-gutter-xs sm:col-span-2">
+                  <span className="font-label text-label-md text-light-on-surface">لینک پیش‌نمایش زنده (اختیاری)</span>
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={livePreviewUrl}
+                    onChange={(e) => setLivePreviewUrl(e.target.value)}
+                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface"
                   />
                 </label>
               </div>

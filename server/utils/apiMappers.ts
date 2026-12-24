@@ -11,6 +11,8 @@
  * - Missing fields → safe defaults
  */
 
+import { mediaStorage } from '../services/mediaStorage.js';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 function parseDateValue(value: unknown): Date | null {
@@ -35,7 +37,31 @@ function toIsoDate(value: unknown): string {
   return iso ? iso.slice(0, 10) : '';
 }
 
+function publicMediaUrl(row: any): string {
+  const mediaType = row.mediaType ?? row.media_type;
+  if (mediaType === 'manual_pdf' || mediaType === 'template_zip') return '';
+  const driver = row.storageDriver ?? row.storage_driver;
+  const storagePath = row.storagePath ?? row.storage_path;
+  if (!driver || !storagePath) return row.url ?? '';
+  return mediaStorage.getPublicUrl(driver, storagePath);
+}
+
 export function mapProductToApi(product: any): any {
+  const mediaRows = Array.isArray(product.media) ? product.media : [];
+  const media = mediaRows.map((row: any) => ({
+    id: row.id ?? '',
+    productId: row.productId ?? row.product_id ?? product.id ?? '',
+    mediaType: row.mediaType ?? row.media_type ?? '',
+    originalFilename: row.originalFilename ?? row.original_filename ?? '',
+    mimeType: row.mimeType ?? row.mime_type ?? '',
+    sizeBytes: Number(row.sizeBytes ?? row.size_bytes ?? 0),
+    displayOrder: row.displayOrder ?? row.display_order ?? 0,
+    altText: row.altText ?? row.alt_text ?? '',
+    url: publicMediaUrl(row),
+    createdAt: toIsoString(row.createdAt ?? row.created_at),
+  }));
+  const demoVideo = media.find((item: any) => item.mediaType === 'demo_video')?.url ?? product.video ?? '';
+  const livePreviewUrl = product.livePreviewUrl ?? product.live_preview_url ?? '';
   return {
     id: product.id ?? '',
     name: product.name ?? '',
@@ -65,11 +91,17 @@ export function mapProductToApi(product: any): any {
     slug: product.slug ?? '',
     metaDescription: product.metaDescription ?? '',
     mainImageAlt: product.mainImageAlt ?? '',
+    video: demoVideo,
+    livePreviewUrl,
+    demoVideo,
+    hasManualPdf: mediaRows.some((row: any) => (row.mediaType ?? row.media_type) === 'manual_pdf'),
+    hasTemplateZip: mediaRows.some((row: any) => (row.mediaType ?? row.media_type) === 'template_zip'),
+    media,
     selected: false,
     createdAt: toIsoString(product.createdAt ?? product.created_at),
     updatedAt: toIsoString(product.updatedAt ?? product.updated_at),
   };
-}
+};
 
 export function mapOrderToApi(order: any): any {
   const createdAt = order.createdAt ?? order.created_at;

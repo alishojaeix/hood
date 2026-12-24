@@ -60,6 +60,11 @@ export interface Product {
   metaDescription: string;
   mainImageAlt: string;
   video?: string;
+  livePreviewUrl?: string;
+  demoVideo?: string;
+  hasManualPdf?: boolean;
+  hasTemplateZip?: boolean;
+  media?: ProductMedia[];
   selected?: boolean;
 }
 

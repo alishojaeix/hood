@@ -14,7 +14,26 @@ const PRODUCT_SELECT = `
             FROM product_images pi
             WHERE pi.product_id = p.id),
            '[]'::json
-         ) AS gallery
+         ) AS gallery,
+         COALESCE(
+           (SELECT json_agg(json_build_object(
+              'id', pm.id,
+              'productId', pm.product_id,
+              'mediaType', pm.media_type,
+              'storageDriver', pm.storage_driver,
+              'storagePath', pm.storage_path,
+              'originalFilename', pm.original_filename,
+              'mimeType', pm.mime_type,
+              'sizeBytes', pm.size_bytes,
+              'displayOrder', pm.display_order,
+              'altText', pm.alt_text,
+              'createdAt', pm.created_at,
+              'updatedAt', pm.updated_at
+            ) ORDER BY pm.media_type, pm.display_order, pm.created_at)
+            FROM product_media pm
+            WHERE pm.product_id = p.id),
+           '[]'::json
+         ) AS media
   FROM products p
 `;
 

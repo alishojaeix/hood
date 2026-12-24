@@ -361,3 +361,84 @@ describe('apiMappers - CMS', () => {
     expect(result).toEqual({});
   });
 });
+
+describe('apiMappers - Product live preview and media flags', () => {
+  it('exposes live preview URL and public media metadata without private storage paths', () => {
+    const input = {
+      id: 'prod-1',
+      name: 'Halden Peaks Residences',
+      live_preview_url: 'https://hood-gilt.vercel.app/preview/halden-peaks',
+      mainImageUrl: 'https://example.com/main.jpg',
+      priceCents: 4500000,
+      stock: 5,
+      status: 'published',
+      media: [
+        {
+          id: 'm-1',
+          product_id: 'prod-1',
+          media_type: 'gallery_image',
+          storage_driver: 'supabase',
+          storage_path: 'products/prod-1/gallery_image/abc.jpg',
+          original_filename: 'gallery-1.jpg',
+          mime_type: 'image/jpeg',
+          size_bytes: 12345,
+          display_order: 0,
+          alt_text: 'Gallery 1',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'm-2',
+          product_id: 'prod-1',
+          media_type: 'demo_video',
+          storage_driver: 'local',
+          storage_path: 'products/prod-1/demo_video/def.mp4',
+          original_filename: 'demo.mp4',
+          mime_type: 'video/mp4',
+          size_bytes: 1000000,
+          display_order: 0,
+          alt_text: null,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'm-3',
+          product_id: 'prod-1',
+          media_type: 'template_zip',
+          storage_driver: 'supabase',
+          storage_path: 'products/prod-1/template_zip/ghi.zip',
+          original_filename: 'template.zip',
+          mime_type: 'application/zip',
+          size_bytes: 5000000,
+          display_order: 0,
+          alt_text: null,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    };
+
+    const result = mapProductToApi(input);
+
+    expect(result.livePreviewUrl).toBe('https://hood-gilt.vercel.app/preview/halden-peaks');
+    expect(result.demoVideo).toBe('/api/media/products/prod-1/demo_video/def.mp4');
+    expect(result.video).toBe(result.demoVideo);
+    expect(result.hasTemplateZip).toBe(true);
+    expect(result.hasManualPdf).toBe(false);
+    expect(Array.isArray(result.media)).toBe(true);
+    expect(result.media).toHaveLength(3);
+    expect(result.media[0].url).toBe(
+      '/storage/v1/object/product-media/products/prod-1/gallery_image/abc.jpg'
+    );
+    expect(result.media[1].url).toBe('/api/media/products/prod-1/demo_video/def.mp4');
+    expect(result.media[2].url).toBe('');
+    expect(result.media.every((m: any) => !m.storageDriver && !m.storagePath)).toBe(true);
+  });
+
+  it('handles missing media with defaults', () => {
+    const result = mapProductToApi({ id: 'prod-1', name: 'No Media' });
+    expect(result.livePreviewUrl).toBe('');
+    expect(result.demoVideo).toBe('');
+    expect(result.video).toBe('');
+    expect(result.hasManualPdf).toBe(false);
+    expect(result.hasTemplateZip).toBe(false);
+    expect(result.media).toEqual([]);
+  });
+});

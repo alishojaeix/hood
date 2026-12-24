@@ -77,25 +77,27 @@ function contentDisposition(filename: string): string {
 async function syncLegacyProductImages(productId: string): Promise<void> {
   const rows = await productMediaRepository.findByProduct(productId);
 
-  const mainRows = rows.filter((r) => r.mediaType === 'main_image');
+  const mainRows = rows
+    .filter((r) => r.mediaType === 'main_image')
+    .sort((a, b) => a.displayOrder - b.displayOrder);
   if (mainRows.length > 0) {
     const url = mediaStorage.getPublicUrl(mainRows[0].storageDriver, mainRows[0].storagePath);
     await query('UPDATE products SET main_image_url = $2 WHERE id = $1', [productId, url]);
+  } else {
+    await query('UPDATE products SET main_image_url = NULL WHERE id = $1', [productId]);
   }
 
   const galleryRows = rows
     .filter((r) => r.mediaType === 'gallery_image')
     .sort((a, b) => a.displayOrder - b.displayOrder);
-  if (galleryRows.length > 0) {
-    await query('DELETE FROM product_images WHERE product_id = $1', [productId]);
-    for (let i = 0; i < galleryRows.length; i++) {
-      const row = galleryRows[i];
-      const url = mediaStorage.getPublicUrl(row.storageDriver, row.storagePath);
-      await query(
-        'INSERT INTO product_images (product_id, url, alt_text, sort_order) VALUES ($1, $2, $3, $4)',
-        [productId, url, row.altText ?? null, i]
-      );
-    }
+  await query('DELETE FROM product_images WHERE product_id = $1', [productId]);
+  for (let i = 0; i < galleryRows.length; i++) {
+    const row = galleryRows[i];
+    const url = mediaStorage.getPublicUrl(row.storageDriver, row.storagePath);
+    await query(
+      'INSERT INTO product_images (product_id, url, alt_text, sort_order) VALUES ($1, $2, $3, $4)',
+      [productId, url, row.altText ?? null, i]
+    );
   }
 }
 
@@ -113,8 +115,13 @@ async function canDownloadProductFile(
   if (req.user?.role === 'super_admin') return true;
   if (!req.user || req.user.role !== 'customer') return false;
 
-  const expiryDays = Number(process.env.MEDIA_DOWNLOAD_EXPIRY_DAYS || 0);
-  const hasExpiry = Number.isFinite(expiryDays) && expiryDays > 0;
+  const rawExpiry = process.env.MEDIA_DOWNLOAD_EXPIRY_DAYS;
+  const parsedExpiry =
+    rawExpiry === undefined || rawExpiry === ''
+      ? 30
+      : Number(rawExpiry);
+  const expiryDays = Number.isFinite(parsedExpiry) && parsedExpiry >= 0 ? parsedExpiry : 30;
+  const hasExpiry = expiryDays > 0;
 
   if (mediaType === 'manual_pdf') {
     // The manual is included with any paid order of the product.
@@ -133,9 +140,21 @@ async function canDownloadProductFile(
   }
 
   if (mediaType === 'template_zip') {
-    // The template ZIP is only available while the paid purchase is within the
-    // configured download window; with no window configured it stays admin-only.
-    if (!hasExpiry) return false;
+    // A configured expiry window limits re-download; with no window (0) paid
+    // buyers keep access instead of being locked out.
+    if (!hasExpiry) {
+      const result = await query(
+        `SELECT 1 FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id
+         JOIN customers c ON c.id = o.customer_id
+         WHERE oi.product_id = $1
+           AND c.email = $2
+           AND o.payment_status = 'paid'
+         LIMIT 1`,
+        [productId, req.user.email]
+      );
+      return result.rows.length > 0;
+    }
     const result = await query(
       `SELECT 1 FROM order_items oi
        JOIN orders o ON o.id = oi.order_id

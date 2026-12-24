@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth.js';
 import { auditService } from '../services/auditService.js';
 import { mapProductToApi } from '../utils/apiMappers.js';
 import { query } from '../utils/db.js';
+import { normalizeSafeHttpUrl } from '../utils/safeUrl.js';
 
 async function resolveCategoryId(value: unknown): Promise<string | null> {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -60,6 +61,15 @@ async function mapProductInput(
   if (mainImage !== undefined) assign('mainImageUrl', String(mainImage ?? ''));
   const mainImageAlt = pickDefined(body, ['mainImageAlt', 'main_image_alt']);
   if (mainImageAlt !== undefined) assign('mainImageAlt', String(mainImageAlt ?? ''));
+
+  const livePreviewUrl = pickDefined(body, ['livePreviewUrl', 'live_preview_url']);
+  if (livePreviewUrl !== undefined) {
+    const normalized = normalizeSafeHttpUrl(livePreviewUrl);
+    if (normalized === null) {
+      throw new Error('livePreviewUrl must be a safe HTTP/HTTPS URL');
+    }
+    assign('livePreviewUrl', normalized);
+  }
 
   const category = pickDefined(body, ['category', 'categoryId', 'category_id']);
   if (category !== undefined) {
