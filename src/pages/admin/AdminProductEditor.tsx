@@ -139,6 +139,7 @@ export const AdminProductEditor: React.FC = () => {
   const [isNew, setIsNew] = useState(DEFAULT_PRODUCT.isNew ?? false);
   const [telegramLink, setTelegramLink] = useState(DEFAULT_PRODUCT.telegramLink ?? '');
   const [saving, setSaving] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // When navigating into edit mode for a product not yet loaded, fetch it.
 
@@ -234,6 +235,7 @@ export const AdminProductEditor: React.FC = () => {
     }
 
     setEditError(null);
+    setFieldErrors({});
     setSaving(true);
     try {
       const prod = buildProduct();
@@ -260,7 +262,11 @@ export const AdminProductEditor: React.FC = () => {
     } catch (err) {
       // saveProduct already surfaces a toast; mirror it inline so the error is
       // visible next to the form fields instead of being buried.
-      setEditError(toFriendlyPersianMessage(err));
+      const friendly = toFriendlyPersianMessage(err);
+      setEditError(friendly);
+      const next: Record<string, string> = {};
+      for (const fe of (err as any)?.fields ?? []) next[fe.field] = fe.message;
+      setFieldErrors(next);
     } finally {
       setSaving(false);
     }
@@ -331,12 +337,17 @@ export const AdminProductEditor: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                 <label className="flex flex-col gap-gutter-xs sm:col-span-2">
                   <span className="font-label text-label-md text-light-on-surface">نام محصول</span>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface"
-                  />
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface"
+                    />
+                    {fieldErrors.name && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.name}
+                      </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">مدل</span>
@@ -350,18 +361,23 @@ export const AdminProductEditor: React.FC = () => {
                 </label>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">دسته‌بندی</span>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface"
-                  >
-                    <option value="">انتخاب دسته‌بندی</option>
-                    {categoryOptions.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface"
+                    >
+                      <option value="">انتخاب دسته‌بندی</option>
+                      {categoryOptions.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    {fieldErrors.category && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.category}
+                      </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-gutter-xs sm:col-span-2">
                   <span className="font-label text-label-md text-light-on-surface">توضیح کوتاه</span>
@@ -407,23 +423,33 @@ export const AdminProductEditor: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">قیمت (تومان)</span>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={priceStr}
-                    onChange={(e) => setPriceStr(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-body-md text-light-on-surface tabular-nums"
-                  />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={priceStr}
+                      onChange={(e) => setPriceStr(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-body-md text-light-on-surface tabular-nums"
+                    />
+                    {fieldErrors.price && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.price}
+                      </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">قیمت تخفیف (تومان)</span>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={discountPriceStr}
-                    onChange={(e) => setDiscountPriceStr(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-body-md text-light-on-surface tabular-nums"
-                  />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={discountPriceStr}
+                      onChange={(e) => setDiscountPriceStr(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-body-md text-light-on-surface tabular-nums"
+                    />
+                    {fieldErrors.discountPrice && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.discountPrice}
+                      </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">درصد تخفیف</span>
@@ -437,22 +463,32 @@ export const AdminProductEditor: React.FC = () => {
                 </label>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">موجودی</span>
-                  <input
-                    type="number"
-                    value={stock}
-                    onChange={(e) => setStock(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface tabular-nums"
-                  />
+                    <input
+                      type="number"
+                      value={stock}
+                      onChange={(e) => setStock(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface tabular-nums"
+                    />
+                    {fieldErrors.stock && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.stock}
+                      </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-gutter-xs sm:col-span-2">
                   <span className="font-label text-label-md text-light-on-surface">SKU / کد محصول</span>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface"
-                  />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={sku}
+                      onChange={(e) => setSku(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface"
+                    />
+                    {fieldErrors.sku && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.sku}
+                      </span>
+                    )}
                 </label>
               </div>
             </section>
@@ -472,13 +508,18 @@ export const AdminProductEditor: React.FC = () => {
                 </label>
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-light-on-surface">Slug</span>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface"
-                  />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={slug}
+                      onChange={(e) => setSlug(e.target.value)}
+                      className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface"
+                    />
+                    {fieldErrors.slug && (
+                      <span className="font-body text-body-sm text-light-error mt-gutter-xs">
+                        {fieldErrors.slug}
+                      </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-gutter-xs sm:col-span-2">
                   <span className="font-label text-label-md text-light-on-surface">Meta Description</span>

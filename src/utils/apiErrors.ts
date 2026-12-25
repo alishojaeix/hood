@@ -43,6 +43,9 @@ export function toFriendlyPersianMessage(err: unknown): string {
 
   switch (status) {
     case 400:
+      // Structured validation errors carry a user-safe message; show it,
+      // otherwise keep the generic banner so raw internals never leak.
+      if (code === 'VALIDATION_ERROR' && message) return message;
       return 'اطلاعات ارسالی نامعتبر است. لطفاً مقادیر را بررسی کنید.';
     case 401:
       return 'احراز هویت ناموفق است. نام کاربری یا رمز عبور اشتباه است.';
@@ -53,7 +56,7 @@ export function toFriendlyPersianMessage(err: unknown): string {
     case 409:
       return 'موردی با این مشخصات قبلاً وجود دارد.';
     case 422:
-      return 'خطا در اعتبارسنجی اطلاعات. لطفاً فرم را بررسی کنید.';
+      return message || 'خطا در اعتبارسنجی اطلاعات. لطفاً فرم را بررسی کنید.';
     case 429:
       return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی صبر کنید و دوباره تلاش کنید.';
     case 500:

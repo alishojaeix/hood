@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import { productRepository } from '../repositories/productRepository.js';
+import { productMediaRepository } from '../repositories/productMediaRepository.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { auditService } from '../services/auditService.js';
 import { mapProductToApi } from '../utils/apiMappers.js';
 import { query } from '../utils/db.js';
 import { normalizeSafeHttpUrl } from '../utils/safeUrl.js';
+import { mediaStorage } from '../services/mediaStorage.js';
 
 async function resolveCategoryId(value: unknown): Promise<string | null> {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -15,7 +17,7 @@ async function resolveCategoryId(value: unknown): Promise<string | null> {
   return result.rows[0]?.id ?? null;
 }
 
-function toCents(value: unknown): number | null {
+export function toCents(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return null;
@@ -27,6 +29,74 @@ function pickDefined(source: Record<string, any>, keys: string[]): unknown {
     if (source[key] !== undefined) return source[key];
   }
   return undefined;
+}
+
+export interface ProductFieldError {
+  field: string;
+  code: string;
+  message: string;
+}
+
+function productFieldError(field: string, code: string, message: string): ProductFieldError {
+  return { field, code, message };
+}
+
+const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+
+/**
+ * Structured, user-facing (Persian) validation for product creation input.
+ * Runs after field mapping so resolved values (categoryId, priceCents, ...)
+ * are available. Returns zero errors when the input is acceptable.
+ */
+export async function validateProductInput(
+  body: Record<string, any>,
+  mapped: Record<string, unknown>
+): Promise<ProductFieldError[]> {
+  const errors: ProductFieldError[] = [];
+
+  if (!mapped.name) errors.push(productFieldError('name', 'REQUIRED', 'نام محصول الزامی است.'));
+  if (!mapped.sku) errors.push(productFieldError('sku', 'REQUIRED', 'SKU / کد محصول الزامی است.'));
+  if (!mapped.slug) errors.push(productFieldError('slug', 'REQUIRED', 'شناسه URL (slug) الزامی است.'));
+  else if (!SLUG_RE.test(String(mapped.slug))) {
+    errors.push(productFieldError('slug', 'INVALID_SLUG', 'شناسه URL فقط می‌تواند شامل حروف کوچک، عدد و خط تیره باشد.'));
+  }
+
+  const rawCategory = body.category;
+  if (rawCategory === undefined || rawCategory === null || rawCategory === '') {
+    errors.push(productFieldError('category', 'REQUIRED', 'دسته‌بندی را انتخاب کنید.'));
+  } else if (!mapped.categoryId) {
+    errors.push(productFieldError('category', 'INVALID_CATEGORY', 'دسته‌بندی محصول معتبر نیست.'));
+  }
+
+  const rawPrice = body.price;
+  if (rawPrice !== undefined && rawPrice !== null && rawPrice !== '') {
+    const n = Number(rawPrice);
+    if (!Number.isFinite(n) || n < 0) {
+      errors.push(productFieldError('price', 'INVALID_PRICE', 'قیمت محصول باید عدد معتبر باشد.'));
+    } else if (n > 9000000000) {
+      errors.push(productFieldError('price', 'PRICE_TOO_LARGE', 'قیمت محصول بزرگتر از حد مجاز است.'));
+    }
+  }
+
+  const rawStock = body.stock;
+  if (rawStock !== undefined && rawStock !== null && rawStock !== '') {
+    const n = Number(rawStock);
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+      errors.push(productFieldError('stock', 'INVALID_STOCK', 'موجودی محصول نامعتبر است.'));
+    }
+  }
+
+  const rawDiscount = body.discountPrice;
+  if (rawDiscount !== undefined && rawDiscount !== null && rawDiscount !== '') {
+    const n = Number(rawDiscount);
+    if (!Number.isFinite(n) || n < 0) {
+      errors.push(productFieldError('discountPrice', 'INVALID_DISCOUNT', 'قیمت تخفیف باید عدد معتبر باشد.'));
+    } else if (mapped.priceCents != null && Number(mapped.discountPriceCents ?? 0) > Number(mapped.priceCents)) {
+      errors.push(productFieldError('discountPrice', 'DISCOUNT_EXCEEDS_PRICE', 'قیمت تخفیف نمی‌تواند از قیمت محصول بیشتر باشد.'));
+    }
+  }
+
+  return errors;
 }
 
 async function mapProductInput(
@@ -206,11 +276,19 @@ export class ProductController {
   };
 
   create = async (req: Request, res: Response): Promise<void> => {
+    const requestId = (req as any).id ?? 'unknown';
     try {
-      const data = await mapProductInput(req.body ?? {});
-      if (!data.name || !data.sku || !data.slug) {
-        res.status(400).json({
-          error: { code: 'VALIDATION_ERROR', message: 'name, sku and slug are required' },
+      const body = req.body ?? {};
+      const data = await mapProductInput(body);
+      const errors = await validateProductInput(body, data);
+      if (errors.length > 0) {
+        res.status(422).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'خطا در اعتبارسنجی اطلاعات. لطفاً فرم را بررسی کنید.',
+            fields: errors,
+            requestId,
+          },
         });
         return;
       }
@@ -233,7 +311,29 @@ export class ProductController {
         ipAddress: req.ip ?? null,
       });
     } catch (error: any) {
-      res.status(400).json({ error: { code: 'CREATE_ERROR', message: error.message } });
+      if (error?.code === '23505') {
+        const message = String(error?.message ?? '');
+        const field = message.includes('products_slug_key') ? 'slug'
+          : message.includes('products_sku_key') ? 'sku' : 'unknown';
+        res.status(409).json({
+          error: {
+            code: 'DUPLICATE',
+            message: 'موردی با این مشخصات قبلاً وجود دارد.',
+            fields: [{ field, code: 'DUPLICATE', message: 'این مقدار قبلاً ثبت شده است.' }],
+            requestId,
+          },
+        });
+        return;
+      }
+      res.status(400).json({
+        error: {
+          code: 'CREATE_ERROR',
+          message: process.env.NODE_ENV === 'production'
+            ? 'خطا در ایجاد محصول.'
+            : (error?.message ?? 'خطای ناشناس رخ داد.'),
+          requestId,
+        },
+      });
     }
   };
 
@@ -269,6 +369,19 @@ export class ProductController {
 
   delete = async (req: Request, res: Response): Promise<void> => {
     try {
+      const existing = await productRepository.findById(req.params.id);
+      if (!existing) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
+        return;
+      }
+      // Best-effort removal of the physical media files so no orphaned objects
+      // remain after the DB rows are cascade-deleted.
+      const mediaRows = await productMediaRepository.findByProduct(req.params.id);
+      for (const row of mediaRows) {
+        await mediaStorage.deleteObject(row.storageDriver, row.storagePath).catch(() => {
+          // Best-effort; DB metadata is the source of truth.
+        });
+      }
       const deleted = await productRepository.delete(req.params.id);
       if (!deleted) {
         res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });

@@ -8,6 +8,7 @@ const API_BASE = (
 export interface ApiError extends Error {
   status?: number;
   code?: string;
+  fields?: { field: string; code: string; message: string }[];
 }
 
 class ApiClient {
@@ -54,6 +55,7 @@ class ApiClient {
       const err = new Error(message) as ApiError;
       err.status = response.status;
       err.code = errorBody?.error?.code;
+      err.fields = errorBody?.error?.fields;
       throw err;
     }
 

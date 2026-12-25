@@ -65,10 +65,17 @@ async function resolveActiveSession(payload: TokenPayload): Promise<{
   role: UserRole;
   sessionVersion: number;
 } | null> {
-  const result = await query(
-    'SELECT email, role, session_version FROM users WHERE id = $1 AND is_active = true',
-    [payload.id]
-  );
+  let result;
+  try {
+    result = await query(
+      'SELECT email, role, session_version FROM users WHERE id = $1 AND is_active = true',
+      [payload.id]
+    );
+  } catch {
+    // Database error (e.g. invalid UUID syntax) — treat as no active session
+    // so authenticate returns 401 instead of surfacing a 500.
+    return null;
+  }
   const row = result.rows[0];
   if (!row) return null;
 
