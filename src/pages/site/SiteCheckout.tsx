@@ -181,9 +181,6 @@ export const SiteCheckout: React.FC = () => {
         amount: finalAmount,
         date: '۱۴۰۵/۰۹/۲۶',
         time: '۱۲:۱۵',
-        paymentStatus: paymentMethod === 'gateway' ? 'paid' : 'pending_receipt',
-        orderStatus: paymentMethod === 'gateway' ? 'completed' : 'reviewing',
-        shippingStatus: paymentMethod === 'gateway' ? 'delivered' : 'waiting_approval',
         trackingNumber: tracking,
         destinationCard: paymentSettings.cardNumber,
         receiptFileName:
@@ -194,6 +191,11 @@ export const SiteCheckout: React.FC = () => {
             : undefined,
         paymentMethod: paymentMethod === 'card' ? 'کارت به کارت' : 'درگاه پرداخت آنلاین',
         shippingMethod: deliveryTitle,
+        // Server-authoritative statuses; the backend ignores client-submitted
+        // paymentStatus/orderStatus/shippingStatus and sets them itself.
+        paymentStatus: 'pending',
+        orderStatus: 'reviewing',
+        shippingStatus: 'waiting_approval',
         adminNote: orderNote.trim(),
       });
       // createOrder reports failures via notify and returns null.

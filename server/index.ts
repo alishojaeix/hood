@@ -24,6 +24,9 @@ import paymentRoutes from './routes/payments.js';
 import uploadRoutes from './routes/uploads.js';
 import { mediaObjectRouter } from './routes/productMedia.js';
 
+// Test-only payment adapter — never mounted in production.
+import testPaymentRoutes from './routes/testPayments.js';
+
 export function createApp(): Application {
   const app = express();
 
@@ -108,6 +111,14 @@ export function createApp(): Application {
   app.use('/api/inquiries', inquiryRoutes);
   app.use('/api/payments', paymentRoutes);
   app.use('/api/uploads', uploadRoutes);
+
+  // Test-only payment adapter — mounted ONLY on a strict local test environment.
+  // Guarded by config.isLocalTestEnvironment which requires ALL of:
+  //   HOOD_TEST_ADAPTER_ENABLED=true, NODE_ENV !== production, no Vercel/CI
+  //   indicators, and DATABASE_URL pointing to localhost.
+  if (config.isLocalTestEnvironment) {
+    app.use('/api/payments', testPaymentRoutes);
+  }
   app.use('/api/media', mediaObjectRouter);
 
   // Error handlers
