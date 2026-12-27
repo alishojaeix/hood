@@ -24,6 +24,10 @@ productMediaRouter.get('/:mediaId/download', optionalAuth, controller.download);
 
 productMediaRouter.get('/', ...adminOnly, controller.list);
 productMediaRouter.get('/storage-info', ...adminOnly, controller.storageInfo);
+// Direct-to-storage upload: client obtains a signed URL, PUTs the object to the
+// storage provider directly, then confirms via /complete. Avoids routing large
+// bodies (e.g. a 23 MB template ZIP) through the Vercel function request limit.
+productMediaRouter.post('/upload-url', ...adminOnly, csrfProtection, controller.issueUploadUrl);
 productMediaRouter.post(
   '/',
   ...adminOnly,
@@ -32,6 +36,7 @@ productMediaRouter.post(
   handleMediaUploadError,
   controller.upload
 );
+productMediaRouter.post('/complete', ...adminOnly, csrfProtection, controller.completeUpload);
 productMediaRouter.patch('/reorder', ...adminOnly, csrfProtection, controller.reorder);
 productMediaRouter.put(
   '/:mediaId',

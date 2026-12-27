@@ -133,6 +133,7 @@ export function mapOrderToApi(order: any): any {
     paymentMethod: order.paymentMethod ?? order.payment_method ?? '',
     shippingMethod: order.shippingMethod ?? order.shipping_method ?? '',
     adminNote: order.adminNote ?? order.admin_note ?? '',
+    userId: order.userId ?? order.user_id ?? undefined,
     createdAt: toIsoString(createdAt),
     updatedAt: toIsoString(updatedAt),
   };

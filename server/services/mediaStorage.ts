@@ -13,16 +13,31 @@ import fsp from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import {
+  assertPersistentStorage,
+  bucketNameForMediaType,
   getMediaConfig,
+  isPrivateMediaType,
   MediaStorageDriverName,
   ProductMediaType,
 } from '../config/media.js';
+export { isPrivateMediaType } from '../config/media.js';
 
 export interface StoredObject {
   driver: MediaStorageDriverName;
+  bucket: string;
   storagePath: string;
   sizeBytes: number;
   mimeType: string;
+}
+
+export interface SignedUploadUrl {
+  url: string;
+  method: 'PUT' | 'POST';
+  headers: Record<string, string>;
+  fields: Record<string, string>;
+  storagePath: string;
+  bucket: string;
+  expiresIn: number;
 }
 
 export class StorageError extends Error {
@@ -59,12 +74,6 @@ export function buildStorageKey(productId: string, mediaType: ProductMediaType, 
   return `products/${safeProductId}/${mediaType}/${randomUUID()}${ext}`;
 }
 
-/** True for media types that must never be served from an unauthenticated URL. */
-export function isPrivateMediaType(mediaType: ProductMediaType): boolean {
-  return mediaType === 'manual_pdf' || mediaType === 'template_zip';
-}
-
-// ---------------------------------------------------------------------------
 // Local driver
 // ---------------------------------------------------------------------------
 
@@ -105,10 +114,10 @@ async function localDelete(storagePath: string): Promise<void> {
 // Supabase Storage driver (REST)
 // ---------------------------------------------------------------------------
 
-function supabaseObjectUrl(storagePath: string): string {
+function supabaseObjectUrl(bucket: string, storagePath: string): string {
   const cfg = getMediaConfig();
   const encoded = storagePath.split('/').map(encodeURIComponent).join('/');
-  return `${cfg.supabaseUrl}/storage/v1/object/${encodeURIComponent(cfg.supabaseBucket)}/${encoded}`;
+  return `${cfg.supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encoded}`;
 }
 
 async function supabaseFetch(
@@ -145,44 +154,52 @@ function supabaseHeaders(): Record<string, string> {
   };
 }
 
-/** Creates the bucket if it does not exist yet. */
+/** Creates the public and private buckets if they do not exist yet. */
 export async function ensureSupabaseBucket(): Promise<void> {
   const cfg = getMediaConfig();
+  assertPersistentStorage(cfg.driver);
   if (cfg.driver !== 'supabase') return;
-  const bucketUrl = `${cfg.supabaseUrl}/storage/v1/bucket/${encodeURIComponent(cfg.supabaseBucket)}`;
-  const head = await fetch(bucketUrl, { method: 'GET', headers: supabaseHeaders() });
-  if (head.ok) return;
-  if (head.status !== 404 && head.status !== 400) {
-    const body = await head.text().catch(() => '');
-    throw new StorageError(
-      'STORAGE_ERROR',
-      `Unable to inspect storage bucket (${head.status})${body ? `: ${body.slice(0, 200)}` : ''}`,
-      502
+
+  const buckets: Array<{ id: string; public: boolean }> = [
+    { id: cfg.supabasePublicBucket, public: true },
+    { id: cfg.supabasePrivateBucket, public: false },
+  ];
+
+  for (const bucket of buckets) {
+    const head = await fetch(
+      `${cfg.supabaseUrl}/storage/v1/bucket/${encodeURIComponent(bucket.id)}`,
+      { method: 'GET', headers: supabaseHeaders() },
+    );
+    if (head.ok) continue;
+    if (head.status !== 404 && head.status !== 400) {
+      const body = await head.text().catch(() => '');
+      throw new StorageError(
+        'STORAGE_ERROR',
+        `Unable to inspect storage bucket ${bucket.id} (${head.status})${body ? `: ${body.slice(0, 200)}` : ''}`,
+        502,
+      );
+    }
+    await supabaseFetch(
+      `${cfg.supabaseUrl}/storage/v1/bucket`,
+      {
+        method: 'POST',
+        headers: { ...supabaseHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: bucket.id,
+          name: bucket.id,
+          public: bucket.public,
+          file_size_limit: null,
+          allowed_mime_types: null,
+        }),
+      },
+      [409],
     );
   }
-  // Public bucket so image/video URLs render directly. Private types (PDF/ZIP)
-  // are still gated by the authenticated download route; their raw object URL
-  // is never returned to the browser.
-  await supabaseFetch(
-    `${cfg.supabaseUrl}/storage/v1/bucket`,
-    {
-      method: 'POST',
-      headers: { ...supabaseHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: cfg.supabaseBucket,
-        name: cfg.supabaseBucket,
-        public: true,
-        file_size_limit: null,
-        allowed_mime_types: null,
-      }),
-    },
-    [409]
-  );
 }
 
-async function supabasePut(storagePath: string, data: Buffer, mimeType: string): Promise<void> {
+async function supabasePut(bucket: string, storagePath: string, data: Buffer, mimeType: string): Promise<void> {
   await ensureSupabaseBucket();
-  await supabaseFetch(supabaseObjectUrl(storagePath), {
+  await supabaseFetch(supabaseObjectUrl(bucket, storagePath), {
     method: 'POST',
     headers: {
       ...supabaseHeaders(),
@@ -194,8 +211,8 @@ async function supabasePut(storagePath: string, data: Buffer, mimeType: string):
   });
 }
 
-async function supabaseGet(storagePath: string): Promise<Buffer> {
-  const res = await supabaseFetch(supabaseObjectUrl(storagePath), {
+async function supabaseGet(bucket: string, storagePath: string): Promise<Buffer> {
+  const res = await supabaseFetch(supabaseObjectUrl(bucket, storagePath), {
     method: 'GET',
     headers: supabaseHeaders(),
   });
@@ -203,10 +220,10 @@ async function supabaseGet(storagePath: string): Promise<Buffer> {
   return Buffer.from(arr);
 }
 
-async function supabaseDelete(storagePath: string): Promise<void> {
+async function supabaseDelete(bucket: string, storagePath: string): Promise<void> {
   const cfg = getMediaConfig();
   await supabaseFetch(
-    `${cfg.supabaseUrl}/storage/v1/object/${encodeURIComponent(cfg.supabaseBucket)}`,
+    `${cfg.supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`,
     {
       method: 'DELETE',
       headers: { ...supabaseHeaders(), 'Content-Type': 'application/json' },
@@ -214,6 +231,59 @@ async function supabaseDelete(storagePath: string): Promise<void> {
     },
     [404]
   );
+}
+
+async function supabaseSignUpload(bucket: string, storagePath: string, mimeType: string): Promise<SignedUploadUrl> {
+  const cfg = getMediaConfig();
+  const encodedBucket = encodeURIComponent(bucket);
+  const res = await supabaseFetch(
+    `${cfg.supabaseUrl}/storage/v1/object/sign-upload?bucket=${encodedBucket}`,
+    {
+      method: 'POST',
+      headers: {
+        ...supabaseHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    }
+  );
+  const body = (await res.json()) as {
+    signedUrl?: string;
+    token?: string;
+    method?: string;
+    headers?: Record<string, string>;
+    fields?: Record<string, string>;
+  };
+  if (!body.signedUrl) {
+    throw new StorageError(
+      'STORAGE_ERROR',
+      'Supabase sign-upload did not return a signed URL',
+      502
+    );
+  }
+  return {
+    url: body.signedUrl,
+    method: (body.method === 'POST' ? 'POST' : 'PUT') as 'PUT' | 'POST',
+    headers: body.headers ?? {},
+    fields: body.fields ?? {},
+    storagePath,
+    bucket,
+    expiresIn: 300,
+  };
+}
+
+async function supabaseObjectExists(bucket: string, storagePath: string): Promise<boolean> {
+  const cfg = getMediaConfig();
+  try {
+    const res = await supabaseFetch(supabaseObjectUrl(bucket, storagePath), {
+      method: 'HEAD',
+      headers: supabaseHeaders(),
+    });
+    return res.ok;
+  } catch (err: any) {
+    if (err instanceof StorageError && err.statusCode === 404) return false;
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -227,29 +297,48 @@ export async function putObject(args: {
   data: Buffer;
 }): Promise<StoredObject> {
   const cfg = getMediaConfig();
+  assertPersistentStorage(cfg.driver);
   const storagePath = buildStorageKey(args.productId, args.mediaType, args.mimeType);
+  const bucket = bucketNameForMediaType(cfg, args.mediaType);
   if (cfg.driver === 'supabase') {
-    await supabasePut(storagePath, args.data, args.mimeType);
+    await supabasePut(bucket, storagePath, args.data, args.mimeType);
   } else {
     await localPut(storagePath, args.data);
   }
   return {
     driver: cfg.driver,
+    bucket,
     storagePath,
     sizeBytes: args.data.length,
     mimeType: args.mimeType,
   };
 }
 
-export async function getObject(driver: MediaStorageDriverName, storagePath: string): Promise<Buffer> {
-  if (driver === 'supabase') return supabaseGet(storagePath);
+export async function getObject(
+  driver: MediaStorageDriverName,
+  storagePath: string,
+  mediaType?: ProductMediaType,
+): Promise<Buffer> {
+  assertPersistentStorage(driver);
+  if (driver === 'supabase') {
+    const cfg = getMediaConfig();
+    const bucket = mediaType ? bucketNameForMediaType(cfg, mediaType) : cfg.supabasePublicBucket;
+    return supabaseGet(bucket, storagePath);
+  }
   return localGet(storagePath);
 }
 
-export async function deleteObject(driver: MediaStorageDriverName, storagePath: string): Promise<void> {
+export async function deleteObject(
+  driver: MediaStorageDriverName,
+  storagePath: string,
+  mediaType?: ProductMediaType,
+): Promise<void> {
+  assertPersistentStorage(driver);
   try {
     if (driver === 'supabase') {
-      await supabaseDelete(storagePath);
+      const cfg = getMediaConfig();
+      const bucket = mediaType ? bucketNameForMediaType(cfg, mediaType) : cfg.supabasePublicBucket;
+      await supabaseDelete(bucket, storagePath);
     } else {
       await localDelete(storagePath);
     }
@@ -258,10 +347,49 @@ export async function deleteObject(driver: MediaStorageDriverName, storagePath: 
   }
 }
 
-/** Public URL for browser-renderable media (images, video). */
-export function getPublicUrl(driver: MediaStorageDriverName, storagePath: string): string {
+export async function getSignedUploadUrl(args: {
+  storagePath: string;
+  mimeType: string;
+  mediaType: ProductMediaType;
+}): Promise<SignedUploadUrl | null> {
+  const cfg = getMediaConfig();
+  assertPersistentStorage(cfg.driver);
+  if (cfg.driver !== 'supabase') return null;
+  const bucket = bucketNameForMediaType(cfg, args.mediaType);
+  return supabaseSignUpload(bucket, args.storagePath, args.mimeType);
+}
+
+export async function objectExists(
+  driver: MediaStorageDriverName,
+  storagePath: string,
+  mediaType?: ProductMediaType,
+): Promise<boolean> {
+  assertPersistentStorage(driver);
   if (driver === 'supabase') {
-    return supabaseObjectUrl(storagePath);
+    const cfg = getMediaConfig();
+    const bucket = mediaType ? bucketNameForMediaType(cfg, mediaType) : cfg.supabasePublicBucket;
+    return supabaseObjectExists(bucket, storagePath);
+  }
+  try {
+    await fsp.access(resolveLocalPath(storagePath));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Public URL for browser-renderable media (images, video). Private types
+ *  (ZIP/PDF) must never return a public URL; they are served only through the
+ *  authorized download endpoint. */
+export function getPublicUrl(
+  driver: MediaStorageDriverName,
+  storagePath: string,
+  mediaType?: ProductMediaType,
+): string {
+  if (mediaType && isPrivateMediaType(mediaType)) return '';
+  if (driver === 'supabase') {
+    const cfg = getMediaConfig();
+    return supabaseObjectUrl(cfg.supabasePublicBucket, storagePath);
   }
   // Local driver: streamed by the /api/media route (non-public directory).
   const encoded = storagePath.split('/').map(encodeURIComponent).join('/');
@@ -273,6 +401,8 @@ export const mediaStorage = {
   getObject,
   deleteObject,
   getPublicUrl,
+  getSignedUploadUrl,
+  objectExists,
   ensureSupabaseBucket,
   isPrivateMediaType,
   extensionForMime,

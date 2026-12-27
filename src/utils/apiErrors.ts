@@ -54,6 +54,9 @@ export function toFriendlyPersianMessage(err: unknown): string {
     case 404:
       return 'درخواستی یافت نشد.';
     case 409:
+      if (code === 'PRODUCT_ALREADY_PURCHASED') {
+        return 'شما قبلاً این محصول را خریداری کرده‌اید و نمی‌توانید دوباره خریداری کنید.';
+      }
       return 'موردی با این مشخصات قبلاً وجود دارد.';
     case 422:
       return message || 'خطا در اعتبارسنجی اطلاعات. لطفاً فرم را بررسی کنید.';

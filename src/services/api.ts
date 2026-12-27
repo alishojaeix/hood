@@ -258,19 +258,143 @@ function uploadMediaFile(
   });
 }
 
+/** SHA-256 hex digest of a File (computed client-side for integrity checks). */
+async function sha256File(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const hash = await crypto.subtle.digest('SHA-256', buf);
+  const bytes = new Uint8Array(hash);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** PUT a file to a direct storage URL (Supabase signed upload), with progress. */
+function putFileToUrl(
+  url: string,
+  file: File,
+  headers: Record<string, string>,
+  onProgress?: (percent: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url, true);
+    xhr.withCredentials = false;
+    for (const [key, value] of Object.entries(headers ?? {})) {
+      if (value != null) xhr.setRequestHeader(key, String(value));
+    }
+    xhr.upload.onprogress = (e) => {
+      if (onProgress && e.lengthComputable) {
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve();
+        return;
+      }
+      reject(new Error(`بارگذاری مستقیم ناموفق بود (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('ارتباط با ذخیره‌سازی برقرار نشد.'));
+    xhr.send(file);
+  });
+}
+
+interface DirectUploadInfo {
+  storagePath: string;
+  uploadUrl: string;
+  method: string;
+  headers: Record<string, string>;
+  fields: Record<string, string>;
+  expiresIn: number;
+}
+
+async function requestDirectUploadUrl(
+  productId: string,
+  mediaType: ProductMediaType,
+  file: File
+): Promise<DirectUploadInfo> {
+  const res = await apiClient.post<{
+    data: {
+      storagePath: string;
+      uploadUrl: string;
+      method: string;
+      headers: Record<string, string>;
+      fields: Record<string, string>;
+      expiresIn: number;
+    };
+  }>(`/products/${productId}/media/upload-url`, {
+    mediaType,
+    fileName: file.name,
+    mimeType: file.type,
+    sizeBytes: file.size,
+  });
+  return res.data;
+}
+
+async function completeDirectUpload(
+  productId: string,
+  payload: {
+    storagePath: string;
+    checksum: string;
+    originalFilename: string;
+    mimeType: string;
+    sizeBytes: number;
+    mediaType: ProductMediaType;
+    mediaId?: string;
+  }
+): Promise<{ data: ProductMedia }> {
+  return apiClient.post<{ data: ProductMedia }>(`/products/${productId}/media/complete`, payload);
+}
+
 export const productMediaApi = {
   list: (productId: string) =>
     apiClient.get<ProductMediaListResponse>(`/products/${productId}/media`),
   upload: (productId: string, mediaType: ProductMediaType, file: File, options: MediaUploadOptions = {}) => {
-    const formData = new FormData();
-    formData.append('mediaType', mediaType);
-    formData.append('file', file);
-    return uploadMediaFile('POST', `/products/${productId}/media`, formData, options);
+    // Direct-to-storage (Supabase) avoids routing large bodies through the
+    // serverless function request limit (e.g. a ~24 MB template ZIP). Local
+    // driver keeps the server-mediated multipart path.
+    return (async () => {
+      const info = await productMediaApi.storageInfo(productId);
+      if (info.data.driver === 'supabase') {
+        const direct = await requestDirectUploadUrl(productId, mediaType, file);
+        await putFileToUrl(direct.uploadUrl, file, direct.headers, options.onProgress);
+        const checksum = await sha256File(file);
+        return completeDirectUpload(productId, {
+          storagePath: direct.storagePath,
+          checksum,
+          originalFilename: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          mediaType,
+        });
+      }
+      const formData = new FormData();
+      formData.append('mediaType', mediaType);
+      formData.append('file', file);
+      return uploadMediaFile('POST', `/products/${productId}/media`, formData, options);
+    })();
   },
-  replace: (productId: string, mediaId: string, file: File, options: MediaUploadOptions = {}) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return uploadMediaFile('PUT', `/products/${productId}/media/${mediaId}`, formData, options);
+  replace: (productId: string, mediaId: string, file: File, options: MediaUploadOptions = {}, mediaType?: ProductMediaType) => {
+    return (async () => {
+      const info = await productMediaApi.storageInfo(productId);
+      if (info.data.driver === 'supabase') {
+        if (!mediaType) throw new Error('Media type is required for direct replacement.');
+        const direct = await requestDirectUploadUrl(productId, mediaType, file);
+        await putFileToUrl(direct.uploadUrl, file, direct.headers, options.onProgress);
+        const checksum = await sha256File(file);
+        return completeDirectUpload(productId, {
+          storagePath: direct.storagePath,
+          checksum,
+          originalFilename: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          mediaType,
+          mediaId,
+        });
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      return uploadMediaFile('PUT', `/products/${productId}/media/${mediaId}`, formData, options);
+    })();
   },
   remove: (productId: string, mediaId: string) =>
     apiClient.delete<{ data: { id: string } }>(`/products/${productId}/media/${mediaId}`),

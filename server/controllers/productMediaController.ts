@@ -12,6 +12,7 @@ import {
   StorageError,
 } from '../services/mediaStorage.js';
 import { validateMediaBuffer, MEDIA_RULES, isProductMediaType } from '../services/mediaTypes.js';
+import { validateZipBuffer, sha256Hex } from '../services/zipIntegrity.js';
 import { auditService } from '../services/auditService.js';
 import { query } from '../utils/db.js';
 
@@ -27,6 +28,7 @@ export function mapMediaToApi(row: ProductMediaRow): Record<string, unknown> {
     originalFilename: row.originalFilename,
     mimeType: row.mimeType,
     sizeBytes: Number(row.sizeBytes),
+    checksum: row.checksum ?? '',
     displayOrder: row.displayOrder,
     altText: row.altText ?? '',
     // Publicly renderable URL for images/video. Private files (PDF/ZIP) are
@@ -81,7 +83,7 @@ async function syncLegacyProductImages(productId: string): Promise<void> {
     .filter((r) => r.mediaType === 'main_image')
     .sort((a, b) => a.displayOrder - b.displayOrder);
   if (mainRows.length > 0) {
-    const url = mediaStorage.getPublicUrl(mainRows[0].storageDriver, mainRows[0].storagePath);
+    const url = mediaStorage.getPublicUrl(mainRows[0].storageDriver, mainRows[0].storagePath, mainRows[0].mediaType);
     await query('UPDATE products SET main_image_url = $2 WHERE id = $1', [productId, url]);
   } else {
     await query('UPDATE products SET main_image_url = NULL WHERE id = $1', [productId]);
@@ -93,7 +95,7 @@ async function syncLegacyProductImages(productId: string): Promise<void> {
   await query('DELETE FROM product_images WHERE product_id = $1', [productId]);
   for (let i = 0; i < galleryRows.length; i++) {
     const row = galleryRows[i];
-    const url = mediaStorage.getPublicUrl(row.storageDriver, row.storagePath);
+  const url = mediaStorage.getPublicUrl(row.storageDriver, row.storagePath, row.mediaType);
     await query(
       'INSERT INTO product_images (product_id, url, alt_text, sort_order) VALUES ($1, $2, $3, $4)',
       [productId, url, row.altText ?? null, i]
@@ -104,8 +106,9 @@ async function syncLegacyProductImages(productId: string): Promise<void> {
 /**
  * True when the signed-in user is allowed to download a paid product file:
  * - admins always can
- * - customers can when they own a paid order containing the product (with an
- *   optional expiry window configured via MEDIA_DOWNLOAD_EXPIRY_DAYS)
+ * - customers can when they have a successful purchase entitlement
+ *   (customer_purchases.user_id + product_id) with an optional expiry window
+ *   configured via MEDIA_DOWNLOAD_EXPIRY_DAYS
  */
 async function canDownloadProductFile(
   req: AuthRequest,
@@ -123,48 +126,18 @@ async function canDownloadProductFile(
   const expiryDays = Number.isFinite(parsedExpiry) && parsedExpiry >= 0 ? parsedExpiry : 30;
   const hasExpiry = expiryDays > 0;
 
-  if (mediaType === 'manual_pdf') {
-    // The manual is included with any paid order of the product.
-    const result = await query(
-      `SELECT 1 FROM order_items oi
-       JOIN orders o ON o.id = oi.order_id
-       JOIN customers c ON c.id = o.customer_id
-       WHERE oi.product_id = $1
-         AND c.email = $2
-         AND o.payment_status = 'paid'
-         AND ($3::boolean = false OR o.created_at > NOW() - ($4 || ' days')::interval)
-       LIMIT 1`,
-      [productId, req.user.email, hasExpiry, String(expiryDays)]
-    );
-    return result.rows.length > 0;
-  }
+  const userId = req.user.id;
 
-  if (mediaType === 'template_zip') {
-    // A configured expiry window limits re-download; with no window (0) paid
-    // buyers keep access instead of being locked out.
-    if (!hasExpiry) {
-      const result = await query(
-        `SELECT 1 FROM order_items oi
-         JOIN orders o ON o.id = oi.order_id
-         JOIN customers c ON c.id = o.customer_id
-         WHERE oi.product_id = $1
-           AND c.email = $2
-           AND o.payment_status = 'paid'
-         LIMIT 1`,
-        [productId, req.user.email]
-      );
-      return result.rows.length > 0;
-    }
+  if (mediaType === 'manual_pdf' || mediaType === 'template_zip') {
+    // Purchase entitlement is recorded in customer_purchases at payment time.
+    // Only successful purchases (paid/completed) insert into this table.
     const result = await query(
-      `SELECT 1 FROM order_items oi
-       JOIN orders o ON o.id = oi.order_id
-       JOIN customers c ON c.id = o.customer_id
-       WHERE oi.product_id = $1
-         AND c.email = $2
-         AND o.payment_status = 'paid'
-         AND o.created_at > NOW() - ($3 || ' days')::interval
+      `SELECT 1 FROM customer_purchases cp
+       WHERE cp.user_id = $1
+         AND cp.product_id = $2
+         AND ($3::boolean = false OR cp.created_at > NOW() - ($4 || ' days')::interval)
        LIMIT 1`,
-      [productId, req.user.email, String(expiryDays)]
+      [userId, productId, hasExpiry, String(expiryDays)]
     );
     return result.rows.length > 0;
   }
@@ -252,6 +225,8 @@ export class ProductMediaController {
         data: uploaded.buffer,
       });
 
+      const checksum = sha256Hex(uploaded.buffer);
+
       const row = await productMediaRepository.create({
         productId,
         mediaType,
@@ -260,6 +235,7 @@ export class ProductMediaController {
         originalFilename: sanitizeOriginalFilename(uploaded.originalname),
         mimeType: stored.mimeType,
         sizeBytes: stored.sizeBytes,
+        checksum,
         displayOrder: isSingle
           ? 0
           : await productMediaRepository.nextDisplayOrder(productId, mediaType),
@@ -287,6 +263,290 @@ export class ProductMediaController {
         return;
       }
       fail(res, 500, 'UPLOAD_ERROR', 'ط®ط·ط§ ط¯ط± ط¨ط§ط±ع¯ط°ط§ط±غŒ ظپط§غŒظ„.');
+    }
+  };
+
+  /**
+   * POST /api/products/:productId/media/upload-url — admin only.
+   * Issues a direct-to-storage signed upload URL so the client can PUT large
+   * objects (e.g. a 23 MB template ZIP) to the provider without routing bytes
+   * through the serverless function request body.
+   */
+  issueUploadUrl = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      if (!hasValidId(req)) {
+        fail(res, 400, 'INVALID_PRODUCT_ID', 'شناسه محصول نامعتبر است.');
+        return;
+      }
+      const productId = req.params.productId;
+      const product = await productRepository.findById(productId);
+      if (!product) {
+        fail(res, 404, 'NOT_FOUND', 'ظ…ط­طµظˆظ„ غŒط§ظپطھ ظ†ط´ط¯.');
+        return;
+      }
+      const mediaTypeRaw = (req.body?.mediaType ?? req.query?.mediaType) as unknown;
+      if (!isProductMediaType(mediaTypeRaw)) {
+        fail(res, 400, 'INVALID_MEDIA_TYPE', 'ظ†ظˆط¹ ظپط§غŒظ„ ط§ط±ط³ط§ظ„غŒ ظ…ط´ط®طµ ظ†غŒط³طھ.');
+        return;
+      }
+      const mediaType = mediaTypeRaw;
+      const { fileName, mimeType, sizeBytes } = req.body ?? {};
+
+      const cfg = getMediaConfig();
+      const maxBytes = cfg.maxBytes[mediaType];
+      const declaredSize = typeof sizeBytes === 'number' ? sizeBytes : 0;
+      if (!declaredSize || declaredSize <= 0 || declaredSize > maxBytes) {
+        const mb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+        fail(
+          res,
+          400,
+          'FILE_TOO_LARGE',
+          `حجم فایل نباید بیشتر از ${mb} مگابایت باشد.`
+        );
+        return;
+      }
+      const rule = MEDIA_RULES[mediaType];
+      const ext =
+        typeof fileName === 'string' && fileName.includes('.')
+          ? fileName.slice(fileName.lastIndexOf('.')).toLowerCase()
+          : '';
+      if (ext && !rule.allowedExtensions.includes(ext)) {
+        fail(
+          res,
+          400,
+          'INVALID_FILE_EXTENSION',
+          `پسوند فایل برای ${rule.labelFa} مجاز نیست. پسوندهای مجاز: ${rule.allowedExtensions.join('، ')}`
+        );
+        return;
+      }
+      const declaredMime = (mimeType || '').toLowerCase().trim();
+      if (
+        declaredMime &&
+        !rule.allowedMimeTypes.includes(declaredMime) &&
+        !(declaredMime === 'application/octet-stream' || declaredMime === 'binary/octet-stream') &&
+        !(mediaType === 'template_zip' && (declaredMime === 'application/x-zip-compressed' || declaredMime === 'application/x-zip'))
+      ) {
+        fail(res, 400, 'MIME_MISMATCH', 'نوع فایل ارسالی با نوع رسانه همخوانی ندارد.');
+        return;
+      }
+
+      const isSingle = productMediaRepository.isSingleValue(mediaType);
+      if (isSingle) {
+        const existing = await productMediaRepository.findByProductAndType(productId, mediaType);
+        if (existing.length > 0) {
+          fail(
+            res,
+            409,
+            'MEDIA_ALREADY_EXISTS',
+            `${MEDIA_RULES[mediaType].labelFa} ط¨ط±ط§غŒ ط§غŒظ† ظ…ط­طµظˆظ„ ظ‚ط¨ظ„ط§ظ‹ ط«ط¨طھ ط´ط¯ظ‡ ط§ط³طھ.`
+          );
+          return;
+        }
+      }
+
+      const uploadMimeType = mimeType || 'application/octet-stream';
+      const storagePath = mediaStorage.buildStorageKey(productId, mediaType, uploadMimeType);
+      const signed = await mediaStorage.getSignedUploadUrl({ storagePath, mimeType: uploadMimeType, mediaType });
+      if (!signed) {
+        fail(res, 500, 'STORAGE_UNAVAILABLE', 'زیرساخت ذخیره‌سازی برای بارگذاری مستقیم فعال نیست.');
+        return;
+      }
+
+      res.status(200).json({
+        data: {
+          storagePath,
+          uploadUrl: signed.url,
+          method: signed.method,
+          headers: signed.headers,
+          fields: signed.fields,
+          expiresIn: signed.expiresIn,
+        },
+      });
+    } catch (error: any) {
+      if (error instanceof StorageError) {
+        fail(res, error.statusCode, error.code, 'خطا در ایجاد آدرس بارگذاری.');
+        return;
+      }
+      fail(res, 500, 'UPLOAD_URL_ERROR', 'خطا در ایجاد آدرس بارگذاری.');
+    }
+  };
+
+  /**
+   * POST /api/products/:productId/media/complete — admin only.
+   * Client confirms a direct upload. The server verifies the object exists,
+   * checks size and content, verifies the checksum, then creates or replaces
+   * the media row. The previous object (if any) is kept until the new row is
+   * committed.
+   */
+  completeUpload = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      if (!hasValidId(req)) {
+        fail(res, 400, 'INVALID_PRODUCT_ID', 'شناسه محصول نامعتبر است.');
+        return;
+      }
+      const productId = req.params.productId;
+      const product = await productRepository.findById(productId);
+      if (!product) {
+        fail(res, 404, 'NOT_FOUND', 'ظ…ط­طµظˆظ„ غŒط§ظپطھ ظ†ط´ط¯.');
+        return;
+      }
+      const {
+        storagePath,
+        checksum,
+        originalFilename,
+        mimeType,
+        sizeBytes,
+        mediaType: mediaTypeRaw,
+        mediaId,
+      } = req.body ?? {};
+      if (!storagePath || typeof storagePath !== 'string') {
+        fail(res, 400, 'INVALID_STORAGE_PATH', 'مسیر ذخیره‌سازی نامconsidered است.');
+        return;
+      }
+      const mediaType = mediaTypeRaw;
+      if (!isProductMediaType(mediaType)) {
+        fail(res, 400, 'INVALID_MEDIA_TYPE', 'نوع رسانه نامconsidered است.');
+        return;
+      }
+      const cfg = getMediaConfig();
+      const maxBytes = cfg.maxBytes[mediaType];
+      const declaredSize = typeof sizeBytes === 'number' ? sizeBytes : 0;
+      if (!declaredSize || declaredSize <= 0 || declaredSize > maxBytes) {
+        fail(res, 400, 'INVALID_SIZE', 'حجم فایل نامعتبر است.');
+        return;
+      }
+
+      const driver = getMediaStorageInfo().driver;
+
+      let data: Buffer;
+      try {
+        data = await mediaStorage.getObject(driver, storagePath, mediaType);
+      } catch (error: any) {
+        if (error instanceof StorageError && error.statusCode === 404) {
+          fail(res, 404, 'MEDIA_NOT_FOUND', 'بارگذاری فایل در ذخیره‌سازی یافت نشد.');
+          return;
+        }
+        throw error;
+      }
+
+      if (data.length !== declaredSize) {
+        await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+        fail(res, 400, 'SIZE_MISMATCH', 'حجم فایل بارگذاری‌شده با ارسالی همخوانی ندارد.');
+        return;
+      }
+
+      const validation = validateMediaBuffer({
+        mediaType,
+        buffer: data,
+        declaredMime: mimeType,
+        declaredName: originalFilename,
+        declaredSize: data.length,
+        maxBytes,
+      });
+      if (!validation.ok || !validation.mimeType) {
+        await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+        fail(res, 400, validation.code ?? 'INVALID_FILE', validation.message ?? 'فایل نامعتبر است.');
+        return;
+      }
+
+      if (mediaType === 'template_zip') {
+        const zip = validateZipBuffer(data);
+        if (!zip.ok) {
+          await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+          fail(res, 400, 'INVALID_ZIP', zip.error ?? 'فایل ZIP معتبر نیست.');
+          return;
+        }
+      }
+
+      const computedChecksum = sha256Hex(data);
+      if (checksum && String(checksum) !== computedChecksum) {
+        await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+        fail(res, 400, 'CHECKSUM_MISMATCH', 'کد یکتای فایل با origins همخوانی ندارد.');
+        return;
+      }
+
+      const isSingle = productMediaRepository.isSingleValue(mediaType);
+
+      let row;
+      if (mediaId) {
+        const existing = await productMediaRepository.findById(mediaId);
+        if (!existing || existing.productId !== productId) {
+          await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+          fail(res, 404, 'MEDIA_NOT_FOUND', 'ظپط§غŒظ„ ظ…ظˆط±ط¯ غŒط§ظپطھ ظ†ط´ط¯.');
+          return;
+        }
+        if (isSingle) {
+          const existingForType = await productMediaRepository.findByProductAndType(productId, mediaType);
+          const owns = existingForType.some((r) => r.id === mediaId);
+          if (!owns) {
+            await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+            fail(res, 403, 'FORBIDDEN', 'نمی‌توان رسانه دیگری را جایگزین کرد.');
+            return;
+          }
+        }
+        row = await productMediaRepository.replaceFile(mediaId, {
+          storageDriver: driver,
+          storagePath,
+          originalFilename: sanitizeOriginalFilename(originalFilename),
+          mimeType: validation.mimeType,
+          sizeBytes: data.length,
+          checksum: computedChecksum,
+        });
+        if (!row) {
+          await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+          fail(res, 404, 'MEDIA_NOT_FOUND', 'ظپط§غŒظ„ یافت نشد.');
+          return;
+        }
+        await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath, existing.mediaType).catch(() => {});
+      } else {
+        if (isSingle) {
+          const existing = await productMediaRepository.findByProductAndType(productId, mediaType);
+          if (existing.length > 0) {
+            await mediaStorage.deleteObject(driver, storagePath, mediaType).catch(() => {});
+            fail(
+              res,
+              409,
+              'MEDIA_ALREADY_EXISTS',
+              `${MEDIA_RULES[mediaType].labelFa} قبلاً برای این محصول ثبت شده است. برای جایگزینی از مسیر جایگزینی استفاده کنید.`
+            );
+            return;
+          }
+        }
+        row = await productMediaRepository.create({
+          productId,
+          mediaType,
+          storageDriver: driver,
+          storagePath,
+          originalFilename: sanitizeOriginalFilename(originalFilename),
+          mimeType: validation.mimeType,
+          sizeBytes: data.length,
+          checksum: computedChecksum,
+          displayOrder: isSingle ? 0 : await productMediaRepository.nextDisplayOrder(productId, mediaType),
+        });
+      }
+
+      await auditService.log({
+        actorId: req.user?.id ?? null,
+        action: mediaId ? 'media.replace' : 'media.upload',
+        entityType: 'product_media',
+        entityId: row.id,
+        oldValues: null,
+        newValues: { productId, mediaType, sizeBytes: data.length, checksum: computedChecksum, mediaId },
+        ipAddress: req.ip ?? null,
+      });
+
+      await syncLegacyProductImages(productId);
+      res.status(201).json({ data: mapMediaToApi(row) });
+    } catch (error: any) {
+      if (error instanceof StorageError) {
+        fail(res, error.statusCode, error.code, 'خطا در تأیید بارگذاری فایل.');
+        return;
+      }
+      if (error?.code === '23505') {
+        fail(res, 409, 'MEDIA_ALREADY_EXISTS', 'موردی با این مشخصات قبلاً وجود دارد.');
+        return;
+      }
+      fail(res, 500, 'UPLOAD_COMPLETE_ERROR', 'خطا در ثبت بارگذاری فایل.');
     }
   };
 
@@ -340,16 +600,19 @@ export class ProductMediaController {
         data: uploaded.buffer,
       });
 
+      const checksum = sha256Hex(uploaded.buffer);
+
       const updated = await productMediaRepository.replaceFile(mediaId, {
         storageDriver: stored.driver,
         storagePath: stored.storagePath,
         originalFilename: sanitizeOriginalFilename(uploaded.originalname),
         mimeType: stored.mimeType,
         sizeBytes: stored.sizeBytes,
+        checksum,
       });
 
       // Best-effort deletion of the superseded object after DB commit.
-      await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath);
+      await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath, existing.mediaType);
 
       await auditService.log({
         actorId: req.user?.id ?? null,
@@ -395,7 +658,7 @@ export class ProductMediaController {
         return;
       }
       await productMediaRepository.delete(mediaId);
-      await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath);
+      await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath, existing.mediaType);
       await auditService.log({
         actorId: req.user?.id ?? null,
         action: 'media.delete',
@@ -431,7 +694,18 @@ export class ProductMediaController {
         fail(res, 403, 'FORBIDDEN', 'شما به این فایل دسترسی ندارید.');
         return;
       }
-      const data = await mediaStorage.getObject(row.storageDriver, row.storagePath);
+      const data = await mediaStorage.getObject(row.storageDriver, row.storagePath, row.mediaType);
+
+      // Integrity gate: when a checksum is recorded, refuse to serve a corrupt
+      // object instead of returning bad bytes to the client.
+      if (row.checksum) {
+        const actual = sha256Hex(data);
+        if (actual !== row.checksum) {
+          fail(res, 500, 'CHECKSUM_MISMATCH', 'فایل ذخیره شده با ثبت‌نامداده همخوانی ندارد.');
+          return;
+        }
+      }
+
       res.setHeader('Content-Type', row.mimeType);
       res.setHeader('Content-Length', String(data.length));
       res.setHeader('Content-Disposition', contentDisposition(row.originalFilename));

@@ -3,7 +3,7 @@ import { randomBytes } from 'crypto';
 import { orderRepository } from '../repositories/orderRepository.js';
 import { auditService } from '../services/auditService.js';
 import { mapOrderToApi } from '../utils/apiMappers.js';
-import { transaction } from '../utils/db.js';
+import { query, transaction } from '../utils/db.js';
 
 // Valid order status transitions
 const VALID_ORDER_TRANSITIONS: Record<string, string[]> = {
@@ -50,6 +50,20 @@ function generateOrderNumber(): string {
   return `ALM-${stamp}-${suffix}`;
 }
 
+// Maximum quantity per line item in a public checkout order.
+// Based on inventory constraints and abuse-prevention: a single customer
+// checkout should never order more than 100 units of one product.
+const MAX_ORDER_QUANTITY = 100;
+
+function validateQuantity(value: unknown): { ok: true; quantity: number } | { ok: false; reason: string } {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return { ok: false, reason: 'non-numeric' };
+  if (!Number.isInteger(n)) return { ok: false, reason: 'not-integer' };
+  if (n < 1) return { ok: false, reason: 'below-minimum' };
+  if (n > MAX_ORDER_QUANTITY) return { ok: false, reason: 'exceeds-maximum' };
+  return { ok: true, quantity: n };
+}
+
 interface OrderItemInput {
   productId: string | null;
   productName: string;
@@ -60,10 +74,7 @@ interface OrderItemInput {
   snapshot: unknown;
 }
 
-function extractOrderItems(
-  body: Record<string, any>,
-  subtotalCents: number
-): OrderItemInput[] {
+function extractOrderItems(body: Record<string, any>): OrderItemInput[] {
   const items: OrderItemInput[] = [];
   if (Array.isArray(body.items)) {
     for (const raw of body.items) {
@@ -73,18 +84,15 @@ function extractOrderItems(
         pickDefined(item, ['productName', 'product_name', 'name'])
       );
       if (!productName) continue;
-      const quantity = Math.max(
-        1,
-        Math.floor(Number(pickDefined(item, ['quantity', 'qty']) ?? 1) || 1)
-      );
+      const quantityRaw = pickDefined(item, ['quantity', 'qty']);
       const unitPriceCentsRaw = pickDefined(item, ['unitPriceCents', 'unit_price_cents']);
       const unitPriceRaw = pickDefined(item, ['unitPrice', 'unit_price']);
       const unitPriceCents =
         unitPriceCentsRaw !== undefined
           ? toIntegerCents(unitPriceCentsRaw)
           : unitPriceRaw !== undefined
-          ? toIntegerCents(Number(unitPriceRaw) * 100)
-          : 0;
+            ? toIntegerCents(Number(unitPriceRaw) * 100)
+            : 0;
       const productId = toOptionalString(
         pickDefined(item, ['productId', 'product_id', 'id'])
       );
@@ -93,7 +101,7 @@ function extractOrderItems(
         productName,
         productModel: toOptionalString(pickDefined(item, ['productModel', 'product_model', 'model'])),
         productSku: toOptionalString(pickDefined(item, ['productSku', 'product_sku', 'sku'])),
-        quantity,
+        quantity: quantityRaw as number,
         unitPriceCents,
         snapshot: item,
       });
@@ -105,17 +113,14 @@ function extractOrderItems(
       pickDefined(body, ['productName', 'product_name'])
     );
     if (productName) {
-      const quantity = Math.max(
-        1,
-        Math.floor(Number(pickDefined(body, ['quantity']) ?? 1) || 1)
-      );
+      const quantityRaw = pickDefined(body, ['quantity']);
       items.push({
         productId: null,
         productName,
         productModel: null,
         productSku: null,
-        quantity,
-        unitPriceCents: Math.round(subtotalCents / quantity),
+        quantity: quantityRaw as number,
+        unitPriceCents: 0,
         snapshot: null,
       });
     }
@@ -341,29 +346,161 @@ export class OrderController {
         return;
       }
 
-      const subtotalInput = pickDefined(body, ['subtotalCents', 'subtotal_cents']);
-      const totalInput = pickDefined(body, ['totalCents', 'total_cents']);
-      const amountInput = pickDefined(body, ['amount']);
-      const discountInput = pickDefined(body, ['discountCents', 'discount_cents']);
-
-      let subtotalCents: number;
-      if (subtotalInput !== undefined) {
-        subtotalCents = toIntegerCents(subtotalInput);
-      } else if (amountInput !== undefined) {
-        subtotalCents = toIntegerCents(Number(amountInput) * 100);
-      } else if (totalInput !== undefined) {
-        subtotalCents = toIntegerCents(totalInput);
-      } else {
-        subtotalCents = 0;
+      // Authentication: only authenticated customer accounts may create orders.
+      // The trusted identity comes from req.user.id (set by the authenticate middleware).
+      const userId = (req as any).user?.id;
+      if (!userId) {
+        res.status(401).json({
+          error: { code: 'UNAUTHORIZED', message: 'Authentication required to place an order' },
+        });
+        return;
       }
 
-      const discountCents = discountInput !== undefined ? toIntegerCents(discountInput) : 0;
-      const totalCents =
-        totalInput !== undefined
-          ? toIntegerCents(totalInput)
-          : Math.max(0, subtotalCents - discountCents);
+      // Discount security: never trust client-supplied discountCents.
+      // No server-authoritative discount mechanism is applied during public
+      // order creation (the discount_codes table exists but is not wired into
+      // checkout), so discount is always zero. This prevents clients from
+      // fabricating discounts that reduce the order total below the subtotal.
+      const discountCents = 0;
 
-      const items = extractOrderItems(body, subtotalCents);
+      // Extract items without coercing quantities or trusting client prices.
+      const items = extractOrderItems(body);
+
+      if (items.length === 0) {
+        res.status(422).json({
+          error: { code: 'VALIDATION_ERROR', message: 'At least one valid product is required' },
+        });
+        return;
+      }
+
+      // Reject duplicate product IDs inside the same order.
+      const seenProductIds = new Set<string>();
+      for (const item of items) {
+        if (item.productId && seenProductIds.has(item.productId)) {
+          res.status(422).json({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Duplicate product in order: ${item.productId}`,
+            },
+          });
+          return;
+        }
+        if (item.productId) seenProductIds.add(item.productId);
+      }
+
+      // Strict server-side quantity validation before any database writes.
+      for (const item of items) {
+        const validation = validateQuantity(item.quantity);
+        if (!validation.ok) {
+          res.status(422).json({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Invalid quantity for product ${item.productName}: ${validation.reason}`,
+            },
+          });
+          return;
+        }
+        item.quantity = validation.quantity;
+      }
+
+      // Digital template products: one unit per purchase. Reject quantity > 1.
+      const MAX_DIGITAL_QUANTITY = 1;
+      for (const item of items) {
+        if (item.quantity > MAX_DIGITAL_QUANTITY) {
+          res.status(422).json({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Quantity exceeds limit of ${MAX_DIGITAL_QUANTITY} for digital product ${item.productName}`,
+            },
+          });
+          return;
+        }
+      }
+
+      // Server-authoritative pricing: every product must resolve to a
+      // published database record. Client-supplied unitPriceCents is never
+      // used as a fallback. Unknown, missing, or unpublished products reject
+      // the entire order before any database writes occur.
+      const productIds = items.filter((item) => item.productId).map((item) => item.productId);
+      const productRecords = new Map<
+        string,
+        { priceCents: number; status: string }
+      >();
+      if (productIds.length > 0) {
+        const result = await query(
+          'SELECT id, price_cents, status FROM products WHERE id = ANY($1::uuid[])',
+          [productIds]
+        );
+        for (const row of result.rows) {
+          productRecords.set(row.id, {
+            priceCents: Number(row.price_cents),
+            status: row.status,
+          });
+        }
+      }
+
+      for (const item of items) {
+        if (!item.productId) {
+          res.status(422).json({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Product ID is required for ${item.productName}`,
+            },
+          });
+          return;
+        }
+        const product = productRecords.get(item.productId);
+        if (!product) {
+          res.status(422).json({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Product not found: ${item.productId}`,
+            },
+          });
+          return;
+        }
+        if (product.status !== 'published') {
+          res.status(422).json({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Product not available: ${item.productId}`,
+            },
+          });
+          return;
+        }
+        item.unitPriceCents = product.priceCents;
+      }
+
+      // Purchase entitlement check: reject if the user already owns a successful
+      // purchase of any requested product. This is a fast pre-check; the database
+      // unique constraint on customer_purchases(user_id, product_id) is the final
+      // backstop at payment time.
+      const purchaseCheckResult = await query(
+        `SELECT cp.user_id, cp.product_id
+         FROM customer_purchases cp
+         WHERE cp.user_id = $1
+           AND cp.product_id = ANY($2::uuid[])`,
+        [userId, productIds]
+      );
+      if (purchaseCheckResult.rows.length > 0) {
+        const alreadyPurchased = purchaseCheckResult.rows.map((r) => r.product_id);
+        res.status(409).json({
+          error: {
+            code: 'PRODUCT_ALREADY_PURCHASED',
+            message: 'You have already purchased this product.',
+            products: alreadyPurchased,
+          },
+        });
+        return;
+      }
+
+      let authoritativeSubtotalCents = 0;
+      for (const item of items) {
+        authoritativeSubtotalCents += item.unitPriceCents * item.quantity;
+      }
+      const subtotalCents = Math.max(0, authoritativeSubtotalCents);
+      // Discount is always zero; total equals the authoritative subtotal.
+      const totalCents = subtotalCents;
       const combinedProductNames = items.map((item) => item.productName).join(' + ');
       const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -399,45 +536,70 @@ export class OrderController {
       const shippingStatus = 'waiting_approval';
 
       const orderRow = await transaction(async (client) => {
+        // Resolve customer profile from the authenticated user's email.
+        // The email comes from the server-verified JWT session, not from the client.
+        const authenticatedEmail = (req as any).user?.email ?? null;
         let customerId: string | null = null;
-        const customerResult = await client.query(
-          'SELECT id FROM customers WHERE phone = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
-          [customerPhone]
-        );
-        if (customerResult.rows[0]) {
-          customerId = customerResult.rows[0].id;
-          await client.query(
-            `UPDATE customers
-             SET name = COALESCE(NULLIF($2, ''), name),
-                 email = COALESCE($3, email),
-                 order_count = order_count + 1,
-                 total_spent_cents = total_spent_cents + $4,
-                 last_order_date = CURRENT_TIMESTAMP,
-                 updated_at = CURRENT_TIMESTAMP
-             WHERE id = $1`,
-            [customerId, customerName, customerEmail, totalCents]
+
+        if (authenticatedEmail) {
+          const customerResult = await client.query(
+            'SELECT id FROM customers WHERE email = $1 LIMIT 1',
+            [authenticatedEmail]
           );
+          if (customerResult.rows[0]) {
+            customerId = customerResult.rows[0].id;
+          } else {
+            const insertedCustomer = await client.query(
+              `INSERT INTO customers
+                (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date)
+               VALUES ($1, $2, $3, $4, 'active', 0, 0, CURRENT_TIMESTAMP)
+               RETURNING id`,
+              [customerName, customerPhone, authenticatedEmail, null]
+            );
+            customerId = insertedCustomer.rows[0].id;
+          }
         } else {
-          const insertedCustomer = await client.query(
-            `INSERT INTO customers
-              (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date)
-             VALUES ($1, $2, $3, $4, 'active', 1, $5, CURRENT_TIMESTAMP)
-             RETURNING id`,
-            [customerName, customerPhone, customerEmail, null, totalCents]
+          // Fallback: look up by phone (legacy path for orders created before auth requirement)
+          const customerResult = await client.query(
+            'SELECT id FROM customers WHERE phone = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+            [customerPhone]
           );
-          customerId = insertedCustomer.rows[0].id;
+          if (customerResult.rows[0]) {
+            customerId = customerResult.rows[0].id;
+            await client.query(
+              `UPDATE customers
+               SET name = COALESCE(NULLIF($2, ''), name),
+                   email = COALESCE($3, email),
+                   order_count = order_count + 1,
+                   total_spent_cents = total_spent_cents + $4,
+                   last_order_date = CURRENT_TIMESTAMP,
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = $1`,
+              [customerId, customerName, customerEmail, totalCents]
+            );
+          } else {
+            const insertedCustomer = await client.query(
+              `INSERT INTO customers
+                (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date)
+               VALUES ($1, $2, $3, $4, 'active', 1, $5, CURRENT_TIMESTAMP)
+               RETURNING id`,
+              [customerName, customerPhone, customerEmail, null, totalCents]
+            );
+            customerId = insertedCustomer.rows[0].id;
+          }
         }
 
         const insertedOrder = await client.query(
           `INSERT INTO orders
-            (order_number, customer_id, customer_name, customer_phone, customer_address,
+            (order_number, user_id, customer_id, customer_name, customer_phone, customer_address,
              subtotal_cents, discount_cents, total_cents, currency, payment_status, order_status,
              shipping_status, payment_method, shipping_method, tracking_number, destination_card,
              receipt_file_name, receipt_preview_url, admin_note, idempotency_key)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
            RETURNING *`,
           [
             orderNumber,
+            userId,
             customerId,
             customerName,
             customerPhone,

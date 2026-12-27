@@ -48,7 +48,7 @@ export class TestPaymentController {
       // Verify order exists and retrieve customer email for ownership check.
       const orderResult = await query(
         `SELECT o.id, o.order_number, o.total_cents, o.payment_status, o.order_status,
-                o.customer_id, c.email as customer_email
+                o.customer_id, o.user_id, c.email as customer_email
          FROM orders o
          JOIN customers c ON c.id = o.customer_id
          WHERE o.id = $1`,
@@ -85,6 +85,34 @@ export class TestPaymentController {
       // Use existing server-side transaction logic to mark the order paid.
       // This mirrors paymentController.verifyPayment's DB updates but is
       // gated behind the test adapter and customer authorization.
+      const orderUserId = order.user_id ?? null;
+
+      // Purchase entitlement check: reject if user already owns this product.
+      if (orderUserId) {
+        const itemsResult = await query(
+          'SELECT product_id FROM order_items WHERE order_id = $1',
+          [orderId]
+        );
+        const productIds = itemsResult.rows.map((r) => r.product_id);
+        if (productIds.length > 0) {
+          const existing = await query(
+            `SELECT 1 FROM customer_purchases
+             WHERE user_id = $1 AND product_id = ANY($2::uuid[])
+             LIMIT 1`,
+            [orderUserId, productIds]
+          );
+          if (existing.rows.length > 0) {
+            res.status(409).json({
+              error: {
+                code: 'PRODUCT_ALREADY_PURCHASED',
+                message: 'You have already purchased this product.',
+              },
+            });
+            return;
+          }
+        }
+      }
+
       await transaction(async (client) => {
         await client.query(
           `UPDATE payments
@@ -99,6 +127,21 @@ export class TestPaymentController {
            WHERE id = $1`,
           [orderId]
         );
+
+        // Atomically record purchase entitlements for all items in this order.
+        if (orderUserId) {
+          const itemsResult = await client.query(
+            'SELECT product_id FROM order_items WHERE order_id = $1',
+            [orderId]
+          );
+          for (const row of itemsResult.rows) {
+            await client.query(
+              `INSERT INTO customer_purchases (user_id, product_id, order_id)
+               VALUES ($1, $2, $3)`,
+              [orderUserId, row.product_id, orderId]
+            );
+          }
+        }
       });
 
       await auditService.log({

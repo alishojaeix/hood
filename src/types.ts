@@ -127,6 +127,7 @@ export interface Order {
   paymentMethod: string;
   shippingMethod: string;
   adminNote: string;
+  userId?: string;
 }
 
 export interface Customer {

@@ -240,7 +240,7 @@ export const ProductMediaManager: React.FC<ProductMediaManagerProps> = ({
     try {
       const res = await productMediaApi.replace(productId, target.id, file, {
         onProgress: setProgress,
-      });
+      }, target.mediaType);
       if (res.data) {
         setMedia((prev) => prev.map((m) => (m.id === target.id ? res.data : m)));
       }

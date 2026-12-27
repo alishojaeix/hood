@@ -115,6 +115,7 @@ export interface Order {
   id: string;
   orderNumber: string;
   customerId?: string;
+  userId?: string;
   customerName: string;
   customerPhone: string;
   customerAddress: string;
@@ -136,5 +137,13 @@ export interface Order {
   idempotencyKey?: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface CustomerPurchase {
+  id: string;
+  userId: string;
+  productId: string;
+  orderId: string;
+  createdAt: Date;
 }
 

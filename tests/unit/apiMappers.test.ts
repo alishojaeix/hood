@@ -425,7 +425,7 @@ describe('apiMappers - Product live preview and media flags', () => {
     expect(Array.isArray(result.media)).toBe(true);
     expect(result.media).toHaveLength(3);
     expect(result.media[0].url).toBe(
-      '/storage/v1/object/product-media/products/prod-1/gallery_image/abc.jpg'
+      '/storage/v1/object/hood-public-media/products/prod-1/gallery_image/abc.jpg'
     );
     expect(result.media[1].url).toBe('/api/media/products/prod-1/demo_video/def.mp4');
     expect(result.media[2].url).toBe('');

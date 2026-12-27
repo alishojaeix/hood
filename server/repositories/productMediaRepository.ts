@@ -15,6 +15,7 @@ export interface ProductMediaRow {
   originalFilename: string;
   mimeType: string;
   sizeBytes: number;
+  checksum: string | null;
   displayOrder: number;
   altText: string | null;
   createdAt: string;
@@ -29,13 +30,14 @@ export interface CreateProductMediaInput {
   originalFilename: string;
   mimeType: string;
   sizeBytes: number;
+  checksum?: string | null;
   displayOrder?: number;
   altText?: string | null;
 }
 
 const SELECT_COLUMNS = `
   id, product_id, media_type, storage_driver, storage_path, original_filename,
-  mime_type, size_bytes, display_order, alt_text, created_at, updated_at
+  mime_type, size_bytes, checksum, display_order, alt_text, created_at, updated_at
 `;
 
 export class ProductMediaRepository {
@@ -80,8 +82,8 @@ export class ProductMediaRepository {
     const result = await query(
       `INSERT INTO product_media
          (product_id, media_type, storage_driver, storage_path, original_filename,
-          mime_type, size_bytes, display_order, alt_text)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          mime_type, size_bytes, checksum, display_order, alt_text)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING ${SELECT_COLUMNS}`,
       [
         input.productId,
@@ -91,6 +93,7 @@ export class ProductMediaRepository {
         input.originalFilename.slice(0, 255),
         input.mimeType,
         input.sizeBytes,
+        input.checksum ?? null,
         input.displayOrder ?? 0,
         input.altText ?? null,
       ]
@@ -136,15 +139,15 @@ export class ProductMediaRepository {
     id: string,
     file: Pick<
       ProductMediaRow,
-      'storageDriver' | 'storagePath' | 'originalFilename' | 'mimeType' | 'sizeBytes'
+      'storageDriver' | 'storagePath' | 'originalFilename' | 'mimeType' | 'sizeBytes' | 'checksum'
     >
   ): Promise<ProductMediaRow | null> {
     const result = await query(
       `UPDATE product_media
-         SET storage_driver = $2, storage_path = $3, original_filename = $4,
-             mime_type = $5, size_bytes = $6, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1
-       RETURNING ${SELECT_COLUMNS}`,
+          SET storage_driver = $2, storage_path = $3, original_filename = $4,
+              mime_type = $5, size_bytes = $6, checksum = $7, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+        RETURNING ${SELECT_COLUMNS}`,
       [
         id,
         file.storageDriver,
@@ -152,6 +155,7 @@ export class ProductMediaRepository {
         file.originalFilename.slice(0, 255),
         file.mimeType,
         file.sizeBytes,
+        file.checksum ?? null,
       ]
     );
     return result.rows[0] ? (toCamelCaseObject(result.rows[0]) as ProductMediaRow) : null;

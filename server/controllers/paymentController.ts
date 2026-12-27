@@ -62,6 +62,7 @@ export class PaymentController {
         | { kind: 'not_found' }
         | { kind: 'mismatch' }
         | { kind: 'already_verified'; orderId: string; orderNumber: string }
+        | { kind: 'already_purchased'; orderId: string; orderNumber: string }
         | {
             kind: 'verified';
             orderId: string;
@@ -72,7 +73,7 @@ export class PaymentController {
 
       const outcome = await transaction<VerifyOutcome>(async (client) => {
         const paymentResult = await client.query(
-          `SELECT p.*, o.id as order_id, o.order_number, o.total_cents
+          `SELECT p.*, o.id as order_id, o.order_number, o.total_cents, o.user_id
            FROM payments p
            JOIN orders o ON p.order_id = o.id
            WHERE p.provider_reference = $1 OR p.id::text = $1
@@ -99,6 +100,33 @@ export class PaymentController {
           return { kind: 'mismatch' };
         }
 
+        const userId = payment.user_id ?? null;
+
+        // Purchase entitlement check: reject if user already owns this product.
+        // Get product IDs from order items.
+        if (userId) {
+          const itemsResult = await client.query(
+            'SELECT product_id FROM order_items WHERE order_id = $1',
+            [payment.order_id]
+          );
+          const productIds = itemsResult.rows.map((r) => r.product_id);
+          if (productIds.length > 0) {
+            const existing = await client.query(
+              `SELECT 1 FROM customer_purchases
+               WHERE user_id = $1 AND product_id = ANY($2::uuid[])
+               LIMIT 1`,
+              [userId, productIds]
+            );
+            if (existing.rows.length > 0) {
+              return {
+                kind: 'already_purchased',
+                orderId: payment.order_id,
+                orderNumber: payment.order_number,
+              };
+            }
+          }
+        }
+
         await client.query(
           `UPDATE payments
            SET status = 'paid', callback_verified = true, verified_at = CURRENT_TIMESTAMP,
@@ -112,6 +140,21 @@ export class PaymentController {
            WHERE id = $1`,
           [payment.order_id]
         );
+
+        // Atomically record purchase entitlements for all items in this order.
+        if (userId) {
+          const itemsResult = await client.query(
+            'SELECT product_id FROM order_items WHERE order_id = $1',
+            [payment.order_id]
+          );
+          for (const row of itemsResult.rows) {
+            await client.query(
+              `INSERT INTO customer_purchases (user_id, product_id, order_id)
+               VALUES ($1, $2, $3)`,
+              [userId, row.product_id, payment.order_id]
+            );
+          }
+        }
 
         return {
           kind: 'verified',
@@ -136,6 +179,16 @@ export class PaymentController {
             status: 'already_verified',
             orderId: outcome.orderId,
             orderNumber: outcome.orderNumber,
+          },
+        });
+        return;
+      }
+      if (outcome.kind === 'already_purchased') {
+        res.status(409).json({
+          error: {
+            code: 'PRODUCT_ALREADY_PURCHASED',
+            message: 'You have already purchased this product.',
+            orderId: outcome.orderId,
           },
         });
         return;
@@ -288,6 +341,36 @@ export class PaymentController {
         );
 
         if (verified) {
+          // Get order user_id and product IDs for purchase entitlement.
+          const orderUserResult = await client.query(
+            'SELECT user_id FROM orders WHERE id = $1',
+            [row.order_id]
+          );
+          const orderUserId = orderUserResult.rows[0]?.user_id ?? null;
+
+          const itemsResult = await client.query(
+            'SELECT product_id FROM order_items WHERE order_id = $1',
+            [row.order_id]
+          );
+          const productIds = itemsResult.rows.map((r) => r.product_id);
+
+          // Purchase entitlement check: reject if user already owns this product.
+          if (orderUserId && productIds.length > 0) {
+            const existing = await client.query(
+              `SELECT 1 FROM customer_purchases
+               WHERE user_id = $1 AND product_id = ANY($2::uuid[])
+               LIMIT 1`,
+              [orderUserId, productIds]
+            );
+            if (existing.rows.length > 0) {
+              // Roll back: do not mark this order as paid.
+              throw Object.assign(
+                new Error('PRODUCT_ALREADY_PURCHASED'),
+                { statusCode: 409, code: 'PRODUCT_ALREADY_PURCHASED' }
+              );
+            }
+          }
+
           await client.query(
             `UPDATE orders
              SET payment_status = 'paid', order_status = 'completed', shipping_status = 'delivered',
@@ -302,6 +385,17 @@ export class PaymentController {
              WHERE order_id = $1`,
             [row.order_id]
           );
+
+          // Atomically record purchase entitlements for all items in this order.
+          if (orderUserId) {
+            for (const productId of productIds) {
+              await client.query(
+                `INSERT INTO customer_purchases (user_id, product_id, order_id)
+                 VALUES ($1, $2, $3)`,
+                [orderUserId, productId, row.order_id]
+              );
+            }
+          }
         } else {
           await client.query(
             `UPDATE orders
@@ -339,6 +433,15 @@ export class PaymentController {
         ipAddress: req.ip ?? null,
       });
     } catch (error: any) {
+      if (error?.code === 'PRODUCT_ALREADY_PURCHASED') {
+        res.status(409).json({
+          error: {
+            code: 'PRODUCT_ALREADY_PURCHASED',
+            message: 'You have already purchased this product.',
+          },
+        });
+        return;
+      }
       console.error('[payment.verifyReceipt]', error);
       res.status(500).json({ error: { code: 'VERIFY_ERROR', message: 'Failed to verify receipt' } });
     }

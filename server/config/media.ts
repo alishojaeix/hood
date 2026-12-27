@@ -37,6 +37,11 @@ export const SINGLE_VALUE_MEDIA_TYPES: readonly ProductMediaType[] = [
   'template_zip',
 ];
 
+/** Media types that must never be served from an unauthenticated public URL. */
+export function isPrivateMediaType(mediaType: ProductMediaType): boolean {
+  return mediaType === 'manual_pdf' || mediaType === 'template_zip';
+}
+
 function envNumber(name: string, fallback: number): number {
   const raw = process.env[name];
   if (!raw) return fallback;
@@ -53,11 +58,13 @@ export interface MediaConfig {
   localDir: string;
   supabaseUrl: string;
   supabaseServiceRoleKey: string;
-  supabaseBucket: string;
+  supabasePublicBucket: string;
+  supabasePrivateBucket: string;
   maxBytes: Record<ProductMediaType, number>;
 }
 
-const DEFAULT_BUCKET = 'product-media';
+const DEFAULT_PUBLIC_BUCKET = 'hood-public-media';
+const DEFAULT_PRIVATE_BUCKET = 'hood-private-media';
 
 export function getMediaConfig(): MediaConfig {
   const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
@@ -77,7 +84,10 @@ export function getMediaConfig(): MediaConfig {
       (isServerlessRuntime() ? '/tmp/hood-media' : './server/media'),
     supabaseUrl,
     supabaseServiceRoleKey,
-    supabaseBucket: (process.env.SUPABASE_STORAGE_BUCKET || '').trim() || DEFAULT_BUCKET,
+    supabasePublicBucket:
+      (process.env.SUPABASE_STORAGE_BUCKET_PUBLIC || '').trim() || DEFAULT_PUBLIC_BUCKET,
+    supabasePrivateBucket:
+      (process.env.SUPABASE_STORAGE_BUCKET_PRIVATE || '').trim() || DEFAULT_PRIVATE_BUCKET,
     maxBytes: {
       main_image: Math.round(imageMb * mb),
       gallery_image: Math.round(imageMb * mb),
@@ -86,6 +96,28 @@ export function getMediaConfig(): MediaConfig {
       template_zip: Math.round(zipMb * mb),
     },
   };
+}
+
+/**
+ * Asserts that production is not silently using ephemeral local disk storage.
+ * Called lazily by storage operations (not at module/route load time) so that
+ * test suites can import the app without a configured Supabase project.
+ */
+export function assertPersistentStorage(driver: MediaStorageDriverName): void {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const isVercelDeployment =
+    Boolean(process.env.VERCEL) ||
+    process.env.VERCEL_ENV === 'preview' ||
+    process.env.VERCEL_ENV === 'production';
+  if (
+    driver === 'local' &&
+    (isProduction || isVercelDeployment)
+  ) {
+    throw new Error(
+      'Production runtime requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. ' +
+      'Local disk storage is ephemeral on Vercel and must not be used in production.',
+    );
+  }
 }
 
 /** Largest configured limit — used as the multer hard stop before per-type checks. */
@@ -97,13 +129,28 @@ export function getAbsoluteMaxUploadBytes(): number {
 /** Safe, non-secret storage info for diagnostics / admin UI. */
 export function getMediaStorageInfo(): {
   driver: MediaStorageDriverName;
-  bucket: string | null;
+  publicBucket: string | null;
+  privateBucket: string | null;
   persistent: boolean;
 } {
   const cfg = getMediaConfig();
   return {
     driver: cfg.driver,
-    bucket: cfg.driver === 'supabase' ? cfg.supabaseBucket : null,
+    publicBucket: cfg.driver === 'supabase' ? cfg.supabasePublicBucket : null,
+    privateBucket: cfg.driver === 'supabase' ? cfg.supabasePrivateBucket : null,
     persistent: cfg.driver === 'supabase',
   };
+}
+
+/** Selects the storage bucket for a media type: private bucket for ZIP/PDF,
+ *  public bucket for images/video. Never mixes access classes. */
+export function bucketForMediaType(mediaType: ProductMediaType): 'public' | 'private' {
+  return isPrivateMediaType(mediaType) ? 'private' : 'public';
+}
+
+/** Returns the configured bucket name for a media type. */
+export function bucketNameForMediaType(cfg: MediaConfig, mediaType: ProductMediaType): string {
+  return bucketForMediaType(mediaType) === 'private'
+    ? cfg.supabasePrivateBucket
+    : cfg.supabasePublicBucket;
 }

@@ -5,8 +5,8 @@ import { csrfProtection } from '../middleware/csrf.js';
 
 const router = Router();
 
-// Public - create order
-router.post('/', orderController.create);
+// Authenticated - create order (customer accounts only)
+router.post('/', authenticate, authorize('customer'), orderController.create);
 
 // Public - get order by number (for customers)
 router.get('/number/:orderNumber', orderController.getByOrderNumber);

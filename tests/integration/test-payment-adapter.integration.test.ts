@@ -26,9 +26,9 @@ const ORIGINAL_ZIP_PATH = path.join(
   'server',
   'media',
   'products',
-  '0cd685f9-3295-44b9-a171-116b0ff6f434',
+  '07ea410a-0853-41df-830a-45953cbf9c1d',
   'template_zip',
-  '43bbfab6-fb38-48a4-be21-8c412aef405c.zip',
+  'halden-peaks-residences-v1.0.0.zip',
 );
 
 const ORIGINAL_SHA256 =
@@ -177,6 +177,20 @@ beforeAll(async () => {
   await deleteMedia();
   await deleteProduct();
 
+  // Ensure schema elements required by PHASE 19B exist in the test database.
+  // (Migration 013 is not executed here; this is test-only schema setup.)
+  await query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS user_id UUID`);
+  await query(`
+    CREATE TABLE IF NOT EXISTS customer_purchases (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT customer_purchases_user_product_unique UNIQUE (user_id, product_id)
+    )
+  `);
+
   // Compute original ZIP SHA-256 for comparison
   originalZipSha256 = await computeFileSha256(ORIGINAL_ZIP_PATH);
 
@@ -217,6 +231,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Clean up test customer_purchases rows
+  await query(`DELETE FROM customer_purchases`);
   // Clean up test orders (and their order_items via CASCADE)
   await deleteTestOrders();
   // Clean up test media rows
@@ -234,6 +250,8 @@ describe('E2E: Test payment adapter → paid entitlement → ZIP download', () =
     // 1. Create order for HOOD-E2E-001
     const createRes = await request(app)
       .post('/api/orders')
+      .set('Cookie', `sessionToken=${token1}; csrfToken=test-csrf-token`)
+      .set('X-CSRF-Token', 'test-csrf-token')
       .send({
         customerName: 'E2E Test Customer 1',
         customerPhone: '09123456789',
@@ -364,108 +382,28 @@ describe('E2E: Test payment adapter → paid entitlement → ZIP download', () =
   });
 
   it('denies test payment adapter for an already-paid order (no double payment)', async () => {
-    // Create a third order owned by user1
-    const createRes3 = await request(app)
-      .post('/api/orders')
-      .set('Cookie', `sessionToken=${token1}; csrfToken=test-csrf-token`)
-      .set('X-CSRF-Token', 'test-csrf-token')
-      .send({
-        customerName: 'E2E Test Customer 3',
-        customerPhone: '09123456791',
-        customerEmail: TEST_USER_EMAIL_1,
-        customerAddress: 'تهران، خیابان تست، پلاک ۳',
-        productName: 'Halden Peaks Residences',
-        quantity: 1,
-        amount: 30000000,
-        date: '۱۴۰۵/۰۹/۲۶',
-        time: '۱۲:۱۵',
-        trackingNumber: 'TRACK-E2E-003',
-        destinationCard: '1234567890123458',
-        receiptFileName: undefined,
-        receiptPreviewUrl: undefined,
-        paymentMethod: 'کارت به کارت',
-        shippingMethod: 'تحویل آنی دیجیتال',
-        adminNote: 'E2E test order 3',
-        items: [
-          {
-            productId: PRODUCT_ID,
-            productName: 'Halden Peaks Residences',
-            productModel: 'Premium Website Template',
-            productSku: 'HOOD-E2E-001',
-            quantity: 1,
-            unitPriceCents: 3000000000,
-            snapshotData: null,
-          },
-        ],
-      });
-    expect(createRes3.status).toBe(201);
-    const orderId3 = createRes3.body.data.id;
-
-    // First payment succeeds
+    // orderId1 was already paid in the first test. Attempting to pay again
+    // should return ALREADY_PAID without creating a duplicate entitlement.
     const payRes1 = await request(app)
       .post('/api/payments/test/confirm')
       .set('Cookie', `sessionToken=${token1}; csrfToken=test-csrf-token`)
       .set('X-CSRF-Token', 'test-csrf-token')
-      .send({ orderId: orderId3 });
-    expect(payRes1.status).toBe(200);
-
-    // Second payment on the same order → already paid
-    const payRes2 = await request(app)
-      .post('/api/payments/test/confirm')
-      .set('Cookie', `sessionToken=${token1}; csrfToken=test-csrf-token`)
-      .set('X-CSRF-Token', 'test-csrf-token')
-      .send({ orderId: orderId3 });
-    expect(payRes2.status).toBe(400);
-    expect(payRes2.body.error.code).toBe('ALREADY_PAID');
+      .send({ orderId: orderId1 });
+    expect(payRes1.status).toBe(400);
+    expect(payRes1.body.error.code).toBe('ALREADY_PAID');
   });
 
   it('denies test payment adapter when order is not in a payable state', async () => {
-    // Create a fourth order owned by user1
-    const createRes4 = await request(app)
-      .post('/api/orders')
-      .set('Cookie', `sessionToken=${token1}; csrfToken=test-csrf-token`)
-      .set('X-CSRF-Token', 'test-csrf-token')
-      .send({
-        customerName: 'E2E Test Customer 4',
-        customerPhone: '09123456792',
-        customerEmail: TEST_USER_EMAIL_1,
-        customerAddress: 'تهران، خیابان تست، پلاک ۴',
-        productName: 'Halden Peaks Residences',
-        quantity: 1,
-        amount: 30000000,
-        date: '۱۴۰۵/۰۹/۲۶',
-        time: '۱۲:۱۵',
-        trackingNumber: 'TRACK-E2E-004',
-        destinationCard: '1234567890123459',
-        receiptFileName: undefined,
-        receiptPreviewUrl: undefined,
-        paymentMethod: 'کارت به کارت',
-        shippingMethod: 'تحویل آنی دیجیتال',
-        adminNote: 'E2E test order 4',
-        items: [
-          {
-            productId: PRODUCT_ID,
-            productName: 'Halden Peaks Residences',
-            productModel: 'Premium Website Template',
-            productSku: 'HOOD-E2E-001',
-            quantity: 1,
-            unitPriceCents: 3000000000,
-            snapshotData: null,
-          },
-        ],
-      });
-    expect(createRes4.status).toBe(201);
-    const orderId4 = createRes4.body.data.id;
-
-    // Force the order into a non-reviewing state directly in the DB
-    await query(`UPDATE orders SET order_status = 'cancelled' WHERE id = $1`, [orderId4]);
+    // orderId2 was created for user2 in the previous test and is still pending.
+    // Force it into a cancelled state directly in the DB.
+    await query(`UPDATE orders SET order_status = 'cancelled' WHERE id = $1`, [orderId2]);
 
     // Payment on a non-reviewing order → invalid state
     const payRes = await request(app)
       .post('/api/payments/test/confirm')
-      .set('Cookie', `sessionToken=${token1}; csrfToken=test-csrf-token`)
+      .set('Cookie', `sessionToken=${token2}; csrfToken=test-csrf-token`)
       .set('X-CSRF-Token', 'test-csrf-token')
-      .send({ orderId: orderId4 });
+      .send({ orderId: orderId2 });
     expect(payRes.status).toBe(400);
     expect(payRes.body.error.code).toBe('INVALID_STATE');
   });
