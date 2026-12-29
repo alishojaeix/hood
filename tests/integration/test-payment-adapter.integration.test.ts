@@ -231,8 +231,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // Clean up test customer_purchases rows
-  await query(`DELETE FROM customer_purchases`);
+  // Clean up test customer_purchases rows (scoped to test-created orders only)
+  await query(`DELETE FROM customer_purchases WHERE order_id IN (SELECT id FROM orders WHERE customer_name LIKE 'E2E Test Customer%')`);
   // Clean up test orders (and their order_items via CASCADE)
   await deleteTestOrders();
   // Clean up test media rows

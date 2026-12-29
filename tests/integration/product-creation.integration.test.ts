@@ -7,8 +7,8 @@ import { config } from '../../server/config';
 
 const app = createApp();
 
-const TEST_SKU = 'HOOD-TPL-001';
-const TEST_SLUG = 'halden-peaks-residences';
+const TEST_SKU = 'HOOD-TEST-001';
+const TEST_SLUG = 'hood-test-product-001';
 const CLEANUP_SLUGS: string[] = [];
 const TEST_SKUS = [TEST_SKU, 'HOOD-DUP-001', 'HOOD-DUP-002', 'HOOD-DUP-SKU', 'HOOD-SEO-001'];
 const TEST_SLUGS_ALL = [TEST_SLUG, 'halden-seo-empty', 'halden-dup-slug', 'halden-dup-sku-1', 'halden-dup-sku-2'];
@@ -98,10 +98,11 @@ describe('POST /api/products — product creation (real database)', () => {
     expect(res.body.data.sku).toBe(TEST_SKU);
     expect(res.body.data.category).toBe(categoryId);
 
-    const row = await query('SELECT price_cents, discount_price_cents, status, is_new FROM products WHERE slug = $1', [
-      TEST_SLUG,
-    ]);
-    expect(Number(row.rows[0].price_cents)).toBe(3000000000);
+    const row = await query(
+      'SELECT price_cents, discount_price_cents, status, is_new FROM products WHERE slug = $1',
+      [TEST_SLUG],
+    );
+    expect(Number(row.rows[0].price_cents)).toBe(30000000);
     expect(row.rows[0].discount_price_cents).toBeNull();
   });
 
@@ -175,3 +176,4 @@ describe('POST /api/products — product creation (real database)', () => {
     expect(second.body.error.fields.some((f: { field: string }) => f.field === 'sku')).toBe(true);
   });
 });
+

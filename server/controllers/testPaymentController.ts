@@ -62,8 +62,9 @@ export class TestPaymentController {
 
       const order = orderResult.rows[0];
 
-      // Verify the authenticated customer owns this order (email match).
-      if (!userEmail || order.customer_email !== userEmail) {
+      // Verify the authenticated customer owns this order (user ID match).
+      // Enforced by authenticated users.id + order.user_id, not email.
+      if (!userId || order.user_id !== userId) {
         res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Order does not belong to this customer' } });
         return;
       }

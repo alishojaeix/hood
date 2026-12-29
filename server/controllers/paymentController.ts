@@ -73,7 +73,7 @@ export class PaymentController {
 
       const outcome = await transaction<VerifyOutcome>(async (client) => {
         const paymentResult = await client.query(
-          `SELECT p.*, o.id as order_id, o.order_number, o.total_cents, o.user_id
+           `SELECT p.*, o.id as order_id, o.order_number, o.total_cents, o.user_id
            FROM payments p
            JOIN orders o ON p.order_id = o.id
            WHERE p.provider_reference = $1 OR p.id::text = $1
@@ -449,3 +449,4 @@ export class PaymentController {
 }
 
 export const paymentController = new PaymentController();
+

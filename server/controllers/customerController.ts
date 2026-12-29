@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { AuthRequest } from '../middleware/auth.js';
 import { customerRepository } from '../repositories/customerRepository.js';
 import { mapCustomerToApi } from '../utils/apiMappers.js';
 import { normalizeIsoTimestamp } from '../utils/dateNormalizer.js';
@@ -42,7 +43,7 @@ function extractCustomerPatch(body: Record<string, any>): Record<string, unknown
   if (totalSpentCents !== undefined) {
     assign('totalSpentCents', Math.max(0, Math.round(Number(totalSpentCents) || 0)));
   } else if (totalSpent !== undefined) {
-    assign('totalSpentCents', Math.max(0, Math.round((Number(totalSpent) || 0) * 100)));
+    assign('totalSpentCents', Math.max(0, Math.round(Number(totalSpent) || 0)));
   }
 
   const lastOrderDate = pickDefined(body, ['lastOrderDate', 'last_order_date']);
@@ -62,6 +63,25 @@ function extractCustomerPatch(body: Record<string, any>): Record<string, unknown
 }
 
 export class CustomerController {
+  /** GET /api/customers/me — authenticated customer's own profile. */
+  me = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      if (!req.user || req.user.role !== 'customer') {
+        res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Customer access required' } });
+        return;
+      }
+      const customer = await customerRepository.findByEmail(req.user.email);
+      if (!customer) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Customer profile not found' } });
+        return;
+      }
+      res.status(200).json({ data: mapCustomerToApi(customer) });
+    } catch (error: any) {
+      console.error('[customer.me]', error);
+      res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load customer profile' } });
+    }
+  };
+
   getAll = async (req: Request, res: Response): Promise<void> => {
     try {
       const { search, page, limit } = req.query;
@@ -146,3 +166,4 @@ export class CustomerController {
 }
 
 export const customerController = new CustomerController();
+

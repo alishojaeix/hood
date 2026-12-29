@@ -22,8 +22,8 @@ describe('apiMappers - Product', () => {
       shortDescription: 'Short desc',
       fullDescription: 'Full desc',
       mainImageUrl: 'https://example.com/img.jpg',
-      priceCents: 15000,
-      discountPriceCents: 12000,
+      priceCents: 150,
+      discountPriceCents: 120,
       stock: 10,
       status: 'published',
       featured: true,
@@ -42,8 +42,8 @@ describe('apiMappers - Product', () => {
     expect(result.id).toBe('prod-1');
     expect(result.name).toBe('Test Product');
     expect(result.category).toBe('cat-1');
-    expect(result.price).toBe(150); // 15000 / 100
-    expect(result.discountPrice).toBe(120); // 12000 / 100
+    expect(result.price).toBe(150);
+    expect(result.discountPrice).toBe(120);
     expect(result.stock).toBe(10);
     expect(result.status).toBe('published');
     expect(result.featured).toBe(true);
@@ -96,7 +96,7 @@ describe('apiMappers - Order', () => {
       customerName: 'John Doe',
       customerPhone: '+1234567890',
       customerAddress: '123 Main St',
-      totalCents: 25000,
+      totalCents: 250,
       paymentStatus: 'paid',
       orderStatus: 'completed',
       shippingStatus: 'delivered',
@@ -106,7 +106,7 @@ describe('apiMappers - Order', () => {
     const result = mapOrderToApi(input);
     expect(result.id).toBe('ord-1');
     expect(result.orderNumber).toBe('#ALM-1085');
-    expect(result.amount).toBe(250); // 25000 / 100
+    expect(result.amount).toBe(250);
     expect(result.paymentStatus).toBe('paid');
     expect(result.orderStatus).toBe('completed');
     expect(result.shippingStatus).toBe('delivered');
@@ -131,7 +131,7 @@ describe('apiMappers - Customer', () => {
       phone: '+1234567890',
       email: 'john@example.com',
       orderCount: 3,
-      totalSpentCents: 75000,
+      totalSpentCents: 750,
       lastOrderDate: '2026-01-01T00:00:00Z',
       joinedDate: '2026-01-01T00:00:00Z',
       tier: 'gold',
@@ -144,7 +144,7 @@ describe('apiMappers - Customer', () => {
     expect(result.initials).toBe('JS');
     expect(result.email).toBe('john@example.com');
     expect(result.orderCount).toBe(3);
-    expect(result.totalSpent).toBe(750); // 75000 / 100
+    expect(result.totalSpent).toBe(750);
     expect(result.tier).toBe('gold');
     expect(result.status).toBe('active');
   });
@@ -187,9 +187,9 @@ describe('apiMappers - Discount', () => {
       id: 'disc-1',
       code: 'SAVE20',
       type: 'percentage',
-      valueCents: 2000,
-      minPurchaseCents: 10000,
-      maxDiscountCents: 5000,
+      valueCents: 20,
+      minPurchaseCents: 100,
+      maxDiscountCents: 50,
       startDate: '2026-01-01',
       endDate: '2026-12-31',
       usedCount: 5,
@@ -201,9 +201,9 @@ describe('apiMappers - Discount', () => {
     const result = mapDiscountToApi(input);
     expect(result.code).toBe('SAVE20');
     expect(result.type).toBe('percentage');
-    expect(result.value).toBe(20); // 2000 / 100
-    expect(result.minPurchase).toBe(100); // 10000 / 100
-    expect(result.maxDiscount).toBe(50); // 5000 / 100
+    expect(result.value).toBe(20);
+    expect(result.minPurchase).toBe(100);
+    expect(result.maxDiscount).toBe(50);
     expect(result.usedCount).toBe(5);
     expect(result.usageLimit).toBe(100);
     expect(result.status).toBe('active');
@@ -442,3 +442,4 @@ describe('apiMappers - Product live preview and media flags', () => {
     expect(result.media).toEqual([]);
   });
 });
+

@@ -191,6 +191,7 @@ export const productApi = {
   },
   getById: (id: string) => apiClient.get<{ data: Product }>(`/products/${id}`),
   getBySlug: (slug: string) => apiClient.get<{ data: Product }>(`/products/slug/${slug}`),
+  getPurchased: () => apiClient.get<{ data: Product[] }>('/products/me/purchased'),
   create: (data: Partial<Product>) => apiClient.post<{ data: Product }>('/products', data),
   update: (id: string, data: Partial<Product>) => apiClient.put<{ data: Product }>(`/products/${id}`, data),
   delete: (id: string) => apiClient.delete<{ data: { message: string } }>(`/products/${id}`),
@@ -446,6 +447,18 @@ export const orderApi = {
   },
   getById: (id: string) => apiClient.get<{ data: Order }>(`/orders/${id}`),
   getByOrderNumber: (orderNumber: string) => apiClient.get<{ data: Order }>(`/orders/number/${orderNumber}`),
+  getMine: (params?: Record<string, string | number | boolean>) => {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      }
+    }
+    const queryString = searchParams.toString();
+    return apiClient.get<OrderListResponse>(`/orders/me${queryString ? `?${queryString}` : ''}`);
+  },
   create: (data: Partial<Order>) => apiClient.post<{ data: Order }>('/orders', data),
   updateStatus: (id: string, data: Partial<Order>) => apiClient.patch<{ data: Order }>(`/orders/${id}/status`, data),
 };
@@ -472,6 +485,7 @@ export const customerApi = {
     return apiClient.get<CustomerListResponse>(`/customers${queryString ? `?${queryString}` : ''}`);
   },
   getById: (id: string) => apiClient.get<{ data: Customer }>(`/customers/${id}`),
+  me: () => apiClient.get<{ data: Customer }>('/customers/me'),
   update: (id: string, data: Partial<Customer>) => apiClient.patch<{ data: Customer }>(`/customers/${id}`, data),
   toggleBlock: (id: string, status: string) => apiClient.patch<{ data: Customer }>(`/customers/${id}/block`, { status }),
 };

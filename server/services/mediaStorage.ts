@@ -10,6 +10,7 @@
  */
 
 import fsp from 'fs/promises';
+import { createReadStream } from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import {
@@ -328,6 +329,33 @@ export async function getObject(
   return localGet(storagePath);
 }
 
+/**
+ * Returns a readable stream for the stored object. Local driver streams from
+ * disk without buffering the entire file into memory. Supabase driver is not
+ * stream-capable in this implementation; callers should use getObject instead.
+ * Throws StorageError with status 404 if the file does not exist (local only).
+ */
+export async function getObjectStream(
+  driver: MediaStorageDriverName,
+  storagePath: string,
+  mediaType?: ProductMediaType,
+): Promise<NodeJS.ReadableStream> {
+  assertPersistentStorage(driver);
+  if (driver === 'supabase') {
+    throw new StorageError('STREAM_NOT_SUPPORTED', 'Streaming not supported for supabase driver', 502);
+  }
+  const target = resolveLocalPath(storagePath);
+  try {
+    await fsp.access(target);
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') {
+      throw new StorageError('MEDIA_NOT_FOUND', 'Media file not found in storage', 404);
+    }
+    throw err;
+  }
+  return createReadStream(target);
+}
+
 export async function deleteObject(
   driver: MediaStorageDriverName,
   storagePath: string,
@@ -399,6 +427,7 @@ export function getPublicUrl(
 export const mediaStorage = {
   putObject,
   getObject,
+  getObjectStream,
   deleteObject,
   getPublicUrl,
   getSignedUploadUrl,

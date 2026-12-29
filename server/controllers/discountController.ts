@@ -10,11 +10,11 @@ function pickDefined(source: Record<string, any>, keys: string[]): unknown {
   return undefined;
 }
 
-function toCentsOrNull(value: unknown): number | null {
+function toTomanOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100);
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return null;
+  return n;
 }
 
 export function normalizeDate(value: unknown): string | null {
@@ -79,14 +79,14 @@ export class DiscountController {
       const valueCents =
         valueCentsInput !== undefined
           ? Math.max(0, Math.round(Number(valueCentsInput) || 0))
-          : Math.max(0, toCentsOrNull(valueInput) ?? 0);
+          : Math.max(0, toTomanOrNull(valueInput) ?? 0);
 
       const minPurchaseCentsInput = pickDefined(body, ['minPurchaseCents', 'min_purchase_cents']);
       const minPurchaseInput = pickDefined(body, ['minPurchase', 'min_purchase']);
       const minPurchaseCents =
         minPurchaseCentsInput !== undefined
           ? Math.max(0, Math.round(Number(minPurchaseCentsInput) || 0))
-          : Math.max(0, toCentsOrNull(minPurchaseInput) ?? 0);
+          : Math.max(0, toTomanOrNull(minPurchaseInput) ?? 0);
 
       const maxDiscountCentsInput = pickDefined(body, ['maxDiscountCents', 'max_discount_cents']);
       const maxDiscountInput = pickDefined(body, ['maxDiscount', 'max_discount']);
@@ -95,7 +95,7 @@ export class DiscountController {
           ? maxDiscountCentsInput === null || maxDiscountCentsInput === ''
             ? null
             : Math.max(0, Math.round(Number(maxDiscountCentsInput) || 0))
-          : toCentsOrNull(maxDiscountInput);
+          : toTomanOrNull(maxDiscountInput);
 
       const startDate = normalizeDate(pickDefined(body, ['startDate', 'start_date']));
       const endDate = normalizeDate(pickDefined(body, ['endDate', 'end_date']));
@@ -155,7 +155,7 @@ export class DiscountController {
         valueCentsInput !== undefined
           ? Math.max(0, Math.round(Number(valueCentsInput) || 0))
           : valueInput !== undefined
-          ? Math.max(0, toCentsOrNull(valueInput) ?? 0)
+          ? Math.max(0, toTomanOrNull(valueInput) ?? 0)
           : existing.value_cents;
 
       const minPurchaseCentsInput = pickDefined(body, ['minPurchaseCents', 'min_purchase_cents']);
@@ -164,7 +164,7 @@ export class DiscountController {
         minPurchaseCentsInput !== undefined
           ? Math.max(0, Math.round(Number(minPurchaseCentsInput) || 0))
           : minPurchaseInput !== undefined
-          ? Math.max(0, toCentsOrNull(minPurchaseInput) ?? 0)
+          ? Math.max(0, toTomanOrNull(minPurchaseInput) ?? 0)
           : existing.min_purchase_cents;
 
       const maxDiscountCentsInput = pickDefined(body, ['maxDiscountCents', 'max_discount_cents']);
@@ -175,7 +175,7 @@ export class DiscountController {
             ? null
             : Math.max(0, Math.round(Number(maxDiscountCentsInput) || 0))
           : maxDiscountInput !== undefined
-          ? toCentsOrNull(maxDiscountInput)
+          ? toTomanOrNull(maxDiscountInput)
           : existing.max_discount_cents;
 
       const startDateInput = pickDefined(body, ['startDate', 'start_date']);
@@ -261,3 +261,4 @@ export class DiscountController {
 }
 
 export const discountController = new DiscountController();
+

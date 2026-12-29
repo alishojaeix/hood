@@ -7,6 +7,7 @@ export type RouteId =
   | 'site-cart'
   | 'site-checkout'
   | 'site-login'
+  | 'site-account'
   | 'admin-dashboard'
   | 'admin-products'
   | 'admin-product-editor'
@@ -65,6 +66,8 @@ export interface Product {
   hasManualPdf?: boolean;
   hasTemplateZip?: boolean;
   media?: ProductMedia[];
+  purchaseDate?: string;
+  downloadUrl?: string;
   selected?: boolean;
 }
 
@@ -109,6 +112,7 @@ export type OrderShippingStatus = 'waiting_approval' | 'delivered' | 'queued' | 
 
 export interface Order {
   id: string;
+  orderNumber?: string;
   customerName: string;
   customerPhone: string;
   customerAddress: string;
@@ -128,6 +132,8 @@ export interface Order {
   shippingMethod: string;
   adminNote: string;
   userId?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Customer {

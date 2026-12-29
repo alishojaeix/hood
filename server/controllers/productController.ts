@@ -7,6 +7,7 @@ import { mapProductToApi } from '../utils/apiMappers.js';
 import { query } from '../utils/db.js';
 import { normalizeSafeHttpUrl } from '../utils/safeUrl.js';
 import { mediaStorage } from '../services/mediaStorage.js';
+import { toCamelCaseObject } from '../utils/caseMapper.js';
 
 async function resolveCategoryId(value: unknown): Promise<string | null> {
   if (typeof value !== 'string' || !value.trim()) return null;
@@ -17,11 +18,11 @@ async function resolveCategoryId(value: unknown): Promise<string | null> {
   return result.rows[0]?.id ?? null;
 }
 
-export function toCents(value: unknown): number | null {
+export function toToman(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100);
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return null;
+  return n;
 }
 
 function pickDefined(source: Record<string, any>, keys: string[]): unknown {
@@ -71,9 +72,9 @@ export async function validateProductInput(
   const rawPrice = body.price;
   if (rawPrice !== undefined && rawPrice !== null && rawPrice !== '') {
     const n = Number(rawPrice);
-    if (!Number.isFinite(n) || n < 0) {
-      errors.push(productFieldError('price', 'INVALID_PRICE', 'قیمت محصول باید عدد معتبر باشد.'));
-    } else if (n > 9000000000) {
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+      errors.push(productFieldError('price', 'INVALID_PRICE', 'قیمت محصول باید عدد معتبر (تومان، عدد صحیح) باشد.'));
+    } else if (n > 1000000000) {
       errors.push(productFieldError('price', 'PRICE_TOO_LARGE', 'قیمت محصول بزرگتر از حد مجاز است.'));
     }
   }
@@ -148,24 +149,24 @@ async function mapProductInput(
 
   const price = pickDefined(body, ['price']);
   if (price !== undefined) {
-    assign('priceCents', toCents(price) ?? 0);
+    assign('priceCents', toToman(price) ?? 0);
   } else {
-    const cents = pickDefined(body, ['priceCents', 'price_cents']);
-    if (cents !== undefined) assign('priceCents', Number(cents) || 0);
+    const toman = pickDefined(body, ['priceCents', 'price_cents']);
+    if (toman !== undefined) assign('priceCents', Number(toman) || 0);
   }
 
   const discountPrice = pickDefined(body, ['discountPrice']);
   if (discountPrice !== undefined) {
     assign(
       'discountPriceCents',
-      discountPrice === null || discountPrice === '' ? null : toCents(discountPrice)
+      discountPrice === null || discountPrice === '' ? null : toToman(discountPrice)
     );
   } else {
-    const cents = pickDefined(body, ['discountPriceCents', 'discount_price_cents']);
-    if (cents !== undefined) {
+    const toman = pickDefined(body, ['discountPriceCents', 'discount_price_cents']);
+    if (toman !== undefined) {
       assign(
         'discountPriceCents',
-        cents === null || cents === '' ? null : Number(cents) || 0
+        toman === null || toman === '' ? null : Number(toman) || 0
       );
     }
   }
@@ -272,6 +273,119 @@ export class ProductController {
       res.status(200).json({ data: mapProductToApi(product) });
     } catch (error: any) {
       res.status(500).json({ error: { code: 'FETCH_ERROR', message: error.message } });
+    }
+  };
+
+  /** GET /api/products/me/purchased — authenticated customer's purchased products. */
+  getPurchased = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      if (!req.user || req.user.role !== 'customer') {
+        res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Customer access required' } });
+        return;
+      }
+      const result = await query(
+        `SELECT p.*,
+          cp.created_at AS purchase_date,
+          pm_main.id AS main_media_id,
+          pm_main.media_type AS main_media_type,
+          pm_main.storage_path AS main_storage_path,
+          pm_main.mime_type AS main_mime_type,
+          pm_main.original_filename AS main_original_filename,
+          pm_main.size_bytes AS main_size_bytes,
+          pm_main.checksum AS main_checksum,
+          pm_main.display_order AS main_display_order,
+          pm_main.alt_text AS main_alt_text,
+          pm_main.created_at AS main_media_created_at,
+          pm_zip.id AS zip_media_id,
+          pm_zip.storage_path AS zip_storage_path,
+          pm_zip.original_filename AS zip_original_filename
+         FROM customer_purchases cp
+         JOIN products p ON p.id = cp.product_id
+         LEFT JOIN LATERAL (
+           SELECT * FROM product_media
+           WHERE product_id = p.id AND media_type = 'main_image'
+           ORDER BY display_order, created_at LIMIT 1
+         ) pm_main ON true
+         LEFT JOIN LATERAL (
+           SELECT * FROM product_media
+           WHERE product_id = p.id AND media_type = 'template_zip'
+           ORDER BY display_order, created_at LIMIT 1
+         ) pm_zip ON true
+         WHERE cp.user_id = $1 AND p.status = 'published'
+         ORDER BY cp.created_at DESC`,
+        [req.user.id]
+      );
+      const products = result.rows.map((row) => {
+        const mainMedia = row.main_media_id ? {
+          id: row.main_media_id,
+          productId: row.id,
+          mediaType: row.main_media_type,
+          originalFilename: row.main_original_filename,
+          mimeType: row.main_mime_type,
+          sizeBytes: Number(row.main_size_bytes ?? 0),
+          checksum: row.main_checksum ?? null,
+          displayOrder: row.main_display_order,
+          altText: row.main_alt_text ?? '',
+          createdAt: row.main_media_created_at,
+          storageDriver: 'local',
+          storagePath: row.main_storage_path,
+        } : null;
+        const media = mainMedia ? [mainMedia] : [];
+        const downloadUrl = row.zip_media_id
+          ? `/api/products/${row.id}/media/${row.zip_media_id}/download`
+          : '';
+        return {
+          id: row.id,
+          name: row.name,
+          model: row.model,
+          sku: row.sku,
+          category: row.category_id ?? '',
+          shortDescription: row.short_description ?? '',
+          fullDescription: row.full_description ?? '',
+          mainImage: row.main_image_url ?? '',
+          gallery: [],
+          price: Number(row.price_cents ?? 0),
+          discountPrice: row.discount_price_cents != null ? Number(row.discount_price_cents) : null,
+          stock: row.stock ?? 0,
+          status: row.status,
+          featured: row.featured ?? false,
+          bestseller: row.bestseller ?? false,
+          isNew: row.isNew ?? false,
+          salesCount: row.salesCount ?? 0,
+          telegramLink: row.telegram_link ?? '',
+          seoTitle: row.seo_title ?? '',
+          slug: row.slug ?? '',
+          metaDescription: row.meta_description ?? '',
+          mainImageAlt: row.main_image_alt ?? '',
+          video: '',
+          livePreviewUrl: '',
+          demoVideo: '',
+          hasManualPdf: media.some((m) => m.mediaType === 'manual_pdf'),
+          hasTemplateZip: !!row.zip_media_id,
+          media: media.map((m) => ({
+            id: m.id,
+            productId: m.productId,
+            mediaType: m.mediaType,
+            originalFilename: m.originalFilename,
+            mimeType: m.mimeType,
+            sizeBytes: m.sizeBytes,
+            displayOrder: m.displayOrder,
+            altText: m.altText,
+            url: m.mediaType === 'template_zip' || m.mediaType === 'manual_pdf' ? '' : mediaStorage.getPublicUrl(m.storageDriver as 'local' | 'supabase', m.storagePath),
+            downloadUrl: m.mediaType === 'template_zip' ? `/api/products/${row.id}/media/${m.id}/download` : '',
+            createdAt: m.createdAt,
+          })),
+          selected: false,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          purchaseDate: row.purchase_date,
+          downloadUrl,
+        };
+      });
+      res.status(200).json({ data: products });
+    } catch (error: any) {
+      console.error('[product.getPurchased]', error);
+      res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load purchased products' } });
     }
   };
 
@@ -404,3 +518,4 @@ export class ProductController {
 }
 
 export const productController = new ProductController();
+

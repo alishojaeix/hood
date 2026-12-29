@@ -10,6 +10,7 @@ import { SiteServices } from './pages/site/SiteServices';
 import { SiteContact } from './pages/site/SiteContact';
 import { SiteLogin } from './pages/site/SiteLogin';
 import { SiteCheckout } from './pages/site/SiteCheckout';
+import { SiteAccount } from './pages/site/SiteAccount';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AdminProducts } from './pages/admin/AdminProducts';
 import { AdminProductEditor } from './pages/admin/AdminProductEditor';
@@ -101,6 +102,12 @@ const AppRouter: React.FC = () => {
         );
       case 'site-login':
         return <SiteLogin />;
+      case 'site-account':
+        return (
+          <ProtectedRoute allowedRoles={['customer']}>
+            <SiteAccount />
+          </ProtectedRoute>
+        );
       case 'site-cart':
       case 'site-checkout':
         return (

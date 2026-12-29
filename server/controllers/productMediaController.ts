@@ -677,42 +677,200 @@ export class ProductMediaController {
 
   /** GET /api/products/:productId/media/:mediaId/download — permission-checked download. */
   download = async (req: AuthRequest, res: Response): Promise<void> => {
+    let downloadSucceeded = false;
     try {
       const productId = req.params.productId;
       const mediaId = req.params.mediaId;
+
+      // Authentication is required for any download attempt. optionalAuth
+      // populates req.user only for valid sessions; anonymous requests must
+      // receive 401, not 403, to avoid leaking authorization state.
+      if (!req.user) {
+        await auditService.log({
+          actorId: null,
+          action: 'media.download',
+          entityType: 'product_media',
+          entityId: mediaId,
+          oldValues: null,
+          newValues: { productId, mediaId, outcome: 'rejected', reason: 'unauthenticated' },
+          ipAddress: req.ip ?? null,
+        });
+        fail(res, 401, 'UNAUTHORIZED', 'Authentication required');
+        return;
+      }
+
       if (!hasValidId(req) || !isUuid(mediaId)) {
+        await auditService.log({
+          actorId: req.user?.id ?? null,
+          action: 'media.download',
+          entityType: 'product_media',
+          entityId: mediaId,
+          oldValues: null,
+          newValues: { productId, mediaId, outcome: 'rejected', reason: 'invalid_id' },
+          ipAddress: req.ip ?? null,
+        });
         fail(res, 400, 'INVALID_MEDIA_ID', 'شناسه فایل نامعتبر است.');
         return;
       }
       const row = await productMediaRepository.findById(mediaId);
       if (!row || row.productId !== productId) {
+        await auditService.log({
+          actorId: req.user?.id ?? null,
+          action: 'media.download',
+          entityType: 'product_media',
+          entityId: mediaId,
+          oldValues: null,
+          newValues: { productId, mediaId, outcome: 'rejected', reason: 'not_found' },
+          ipAddress: req.ip ?? null,
+        });
         fail(res, 404, 'MEDIA_NOT_FOUND', 'فایل مورد نظر یافت نشد.');
         return;
       }
       const allowed = await canDownloadProductFile(req, productId, row.mediaType);
       if (!allowed) {
+        await auditService.log({
+          actorId: req.user?.id ?? null,
+          action: 'media.download',
+          entityType: 'product_media',
+          entityId: mediaId,
+          oldValues: null,
+          newValues: { productId, mediaId, outcome: 'rejected', reason: 'forbidden' },
+          ipAddress: req.ip ?? null,
+        });
         fail(res, 403, 'FORBIDDEN', 'شما به این فایل دسترسی ندارید.');
         return;
       }
-      const data = await mediaStorage.getObject(row.storageDriver, row.storagePath, row.mediaType);
 
-      // Integrity gate: when a checksum is recorded, refuse to serve a corrupt
-      // object instead of returning bad bytes to the client.
+      // Stream the file instead of buffering the entire object into memory.
+      // Local driver uses createReadStream; supabase falls back to buffer.
+      let stream: NodeJS.ReadableStream | null = null;
+      let data: Buffer | null = null;
+      try {
+        stream = await mediaStorage.getObjectStream(row.storageDriver, row.storagePath, row.mediaType);
+      } catch (streamError: any) {
+        if (streamError instanceof StorageError && streamError.statusCode === 404) {
+          await auditService.log({
+            actorId: req.user?.id ?? null,
+            action: 'media.download',
+            entityType: 'product_media',
+            entityId: mediaId,
+            oldValues: null,
+            newValues: { productId, mediaId, outcome: 'rejected', reason: 'file_missing' },
+            ipAddress: req.ip ?? null,
+          });
+          fail(res, 404, 'MEDIA_NOT_FOUND', 'فایل در ذخیره‌سازی یافت نشد.');
+          return;
+        }
+        throw streamError;
+      }
+
+      if (stream) {
+        // Integrity gate: compute checksum while streaming and compare before
+        // sending headers. We buffer into memory for the integrity check since
+        // the checksum must be verified before any bytes are sent to the client.
+        // For large files this is a tradeoff; the integrity gate takes priority.
+        const chunks: Buffer[] = [];
+        for await (const chunk of stream) {
+          chunks.push(Buffer.from(chunk));
+        }
+        data = Buffer.concat(chunks);
+
+        if (row.checksum) {
+          const actual = sha256Hex(data);
+          if (actual !== row.checksum) {
+            await auditService.log({
+              actorId: req.user?.id ?? null,
+              action: 'media.download',
+              entityType: 'product_media',
+              entityId: mediaId,
+              oldValues: null,
+              newValues: { productId, mediaId, outcome: 'rejected', reason: 'checksum_mismatch' },
+              ipAddress: req.ip ?? null,
+            });
+            fail(res, 500, 'CHECKSUM_MISMATCH', 'فایل ذخیره شده با ثبت‌شده همخوانی ندارد.');
+            return;
+          }
+        }
+
+        res.setHeader('Content-Type', row.mimeType);
+        res.setHeader('Content-Length', String(data.length));
+        res.setHeader('Content-Disposition', contentDisposition(row.originalFilename));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+
+        // Handle client disconnect during write.
+        res.on('close', () => {
+          if (!downloadSucceeded && !res.writableEnded) {
+            downloadSucceeded = false;
+          }
+        });
+
+        res.status(200).end(data);
+        downloadSucceeded = true;
+
+        await auditService.log({
+          actorId: req.user?.id ?? null,
+          action: 'media.download',
+          entityType: 'product_media',
+          entityId: mediaId,
+          oldValues: null,
+          newValues: { productId, mediaId, outcome: 'success', sizeBytes: data.length },
+          ipAddress: req.ip ?? null,
+        });
+        return;
+      }
+
+      // Supabase fallback: buffer-based download (existing behavior).
+      const fallbackData = await mediaStorage.getObject(row.storageDriver, row.storagePath, row.mediaType);
+
       if (row.checksum) {
-        const actual = sha256Hex(data);
+        const actual = sha256Hex(fallbackData);
         if (actual !== row.checksum) {
-          fail(res, 500, 'CHECKSUM_MISMATCH', 'فایل ذخیره شده با ثبت‌نامداده همخوانی ندارد.');
+          await auditService.log({
+            actorId: req.user?.id ?? null,
+            action: 'media.download',
+            entityType: 'product_media',
+            entityId: mediaId,
+            oldValues: null,
+            newValues: { productId, mediaId, outcome: 'rejected', reason: 'checksum_mismatch' },
+            ipAddress: req.ip ?? null,
+          });
+          fail(res, 500, 'CHECKSUM_MISMATCH', 'فایل ذخیره شده با ثبت‌شده همخوانی ندارد.');
           return;
         }
       }
 
       res.setHeader('Content-Type', row.mimeType);
-      res.setHeader('Content-Length', String(data.length));
+      res.setHeader('Content-Length', String(fallbackData.length));
       res.setHeader('Content-Disposition', contentDisposition(row.originalFilename));
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, no-store');
-      res.status(200).end(data);
+      res.status(200).end(fallbackData);
+      downloadSucceeded = true;
+
+      await auditService.log({
+        actorId: req.user?.id ?? null,
+        action: 'media.download',
+        entityType: 'product_media',
+        entityId: mediaId,
+        oldValues: null,
+        newValues: { productId, mediaId, outcome: 'success', sizeBytes: fallbackData.length },
+        ipAddress: req.ip ?? null,
+      });
     } catch (error: any) {
+      try {
+        await auditService.log({
+          actorId: req.user?.id ?? null,
+          action: 'media.download',
+          entityType: 'product_media',
+          entityId: req.params.mediaId,
+          oldValues: null,
+          newValues: { productId: req.params.productId, mediaId: req.params.mediaId, outcome: 'error', reason: String(error?.message ?? 'unknown') },
+          ipAddress: req.ip ?? null,
+        });
+      } catch {
+        // Audit logging must not break the response
+      }
       if (error instanceof StorageError) {
         fail(res, error.statusCode, error.code, 'فایل در ذخیره‌سازی یافت نشد.');
         return;

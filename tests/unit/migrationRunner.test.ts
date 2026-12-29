@@ -1,26 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryResult } from 'pg';
+import { readdirSync, readFileSync } from 'fs';
 
-const { configState } = vi.hoisted(() => ({
-  configState: {
+const { migrationConfigState } = vi.hoisted(() => ({
+  migrationConfigState: {
     databaseUrl: 'postgresql://test:test@localhost:5432/test',
   },
 }));
 
-vi.mock('../../server/config/index', () => ({
-  config: {
+vi.mock('../../server/utils/migrationConfig', () => ({
+  migrationConfig: {
     get databaseUrl() {
-      return configState.databaseUrl;
+      return migrationConfigState.databaseUrl;
     },
-    nodeEnv: 'test',
-    sessionSecret: 'test-secret',
   },
+  validateMigrationEnv: vi.fn(() => ({ valid: true, missing: [] })),
+  isLocalhostDatabaseUrl: vi.fn((url: string) => url.includes('localhost') || url.includes('127.0.0.1')),
+}));
+
+vi.mock('fs', () => ({
+  readFileSync: vi.fn(),
+  readdirSync: vi.fn(),
 }));
 
 // Mock without factory referencing outer variables
 vi.mock('../../server/utils/db', () => ({
   query: vi.fn(),
-  getClient: vi.fn(),
+  createPoolFromUrl: vi.fn(),
   closePool: vi.fn(),
   pool: {
     totalCount: 0,
@@ -30,18 +36,22 @@ vi.mock('../../server/utils/db', () => ({
   },
 }));
 
-import { query, getClient } from '../../server/utils/db';
+import { query, createPoolFromUrl } from '../../server/utils/db';
 import {
   runMigrations,
   getMigrationStatus,
   isMigrationApplied,
   getMigrationSummary,
+  getAvailableMigrations,
   getUnsafePoolingReason,
   MIGRATION_LOCK_KEY,
+  MIGRATION_FILE_PATTERN,
 } from '../../server/utils/migrationRunner';
 
 const mockQuery = query as any;
-const mockGetClient = getClient as any;
+const mockCreatePoolFromUrl = createPoolFromUrl as any;
+const mockReaddirSync = readdirSync as any;
+const mockReadFileSync = readFileSync as any;
 
 const mockQueryResult: QueryResult = {
   rows: [],
@@ -55,14 +65,19 @@ describe('migrationRunner - Concurrency Protection', () => {
   let releaseMock: any;
 
   beforeEach(() => {
-    configState.databaseUrl = 'postgresql://test:test@localhost:5432/test';
+    migrationConfigState.databaseUrl = 'postgresql://test:test@localhost:5432/test';
     mockQuery.mockReset();
     mockQuery.mockResolvedValue(mockQueryResult);
+    mockReaddirSync.mockReset();
+    mockReadFileSync.mockReset();
     releaseMock = vi.fn();
-    mockGetClient.mockReset();
-    mockGetClient.mockResolvedValue({
-      query: mockQuery,
-      release: releaseMock,
+    mockCreatePoolFromUrl.mockReset();
+    mockCreatePoolFromUrl.mockReturnValue({
+      connect: vi.fn().mockResolvedValue({
+        query: mockQuery,
+        release: releaseMock,
+      }),
+      end: vi.fn().mockResolvedValue(undefined),
     });
   });
 
@@ -163,7 +178,7 @@ describe('migrationRunner - Concurrency Protection', () => {
   it('uses the same dedicated client for acquire, work, and release', async () => {
     await runMigrations();
 
-    expect(mockGetClient).toHaveBeenCalledTimes(1);
+    expect(mockCreatePoolFromUrl).toHaveBeenCalledTimes(1);
     const lockCalls = mockQuery.mock.calls.filter((call: any) =>
       String(call[0]).includes('pg_advisory')
     );
@@ -209,26 +224,26 @@ describe('migrationRunner - Concurrency Protection', () => {
   });
 
   it('refuses to run migrations against a transaction-mode pooler (port 6543)', async () => {
-    configState.databaseUrl =
+    migrationConfigState.databaseUrl =
       'postgresql://postgres.abc:secret@aws-0-us-west-2.pooler.supabase.com:6543/postgres';
 
     await expect(runMigrations()).rejects.toThrow(/Refusing to run migrations/);
 
-    expect(mockGetClient).not.toHaveBeenCalled();
+    expect(mockCreatePoolFromUrl).not.toHaveBeenCalled();
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
   it('detects transaction pooler targets and allows session/direct targets', () => {
-    configState.databaseUrl =
+    migrationConfigState.databaseUrl =
       'postgresql://postgres.abc:secret@aws-0-us-west-2.pooler.supabase.com:6543/postgres';
     expect(getUnsafePoolingReason()).toMatch(/transaction-mode pooler/);
 
-    configState.databaseUrl =
+    migrationConfigState.databaseUrl =
       'postgresql://postgres.abc:secret@aws-0-us-west-2.pooler.supabase.com:5432/postgres';
     expect(getUnsafePoolingReason()).toBeNull();
 
-    configState.databaseUrl = 'postgresql://postgres:pw@127.0.0.1:5432/hood';
-    expect(getUnsafePoolingReason()).toBeNull();
+    migrationConfigState.databaseUrl = 'postgresql://postgres:pw@127.0.0.1:5432/hood';
+    expect(getUnsafePoolingReason({ allowLocalhost: true })).toBeNull();
   });
 
   it('getMigrationSummary reads status without acquiring a lock', async () => {
@@ -249,7 +264,7 @@ describe('migrationRunner - Concurrency Protection', () => {
   });
 
   it('getMigrationStatus does not lock on a transaction-mode pooler', async () => {
-    configState.databaseUrl =
+    migrationConfigState.databaseUrl =
       'postgresql://postgres.abc:secret@aws-0-us-west-2.pooler.supabase.com:6543/postgres';
     mockQuery.mockResolvedValue({ rows: [] });
 
@@ -258,6 +273,81 @@ describe('migrationRunner - Concurrency Protection', () => {
     expect(mockQuery).not.toHaveBeenCalledWith(
       'SELECT pg_advisory_lock($1)',
       [MIGRATION_LOCK_KEY]
+    );
+  });
+});
+
+describe('migrationRunner - Migration Discovery Filter', () => {
+  beforeEach(() => {
+    migrationConfigState.databaseUrl = 'postgresql://test:test@localhost:5432/test';
+    mockReaddirSync.mockReset();
+    mockReadFileSync.mockReset();
+  });
+
+  it('discovers only numbered migration files matching ^\\d+_.*\\.sql$', () => {
+    mockReaddirSync.mockReturnValue([
+      { name: '001_initial.sql', isFile: () => true },
+      { name: '002_password_reset_tokens.sql', isFile: () => true },
+      { name: '013_add_customer_purchases.sql', isFile: () => true },
+      { name: 'restore-halden-peaks.proposed.sql', isFile: () => true },
+      { name: 'README.md', isFile: () => true },
+      { name: 'notes.txt', isFile: () => true },
+    ] as unknown as ReturnType<typeof readdirSync>);
+
+    const available = getAvailableMigrations();
+    expect(available).toEqual([
+      '001_initial.sql',
+      '002_password_reset_tokens.sql',
+      '013_add_customer_purchases.sql',
+    ]);
+  });
+
+  it('excludes restore-halden-peaks.proposed.sql from discovery', () => {
+    mockReaddirSync.mockReturnValue([
+      { name: '001_initial.sql', isFile: () => true },
+      { name: 'restore-halden-peaks.proposed.sql', isFile: () => true },
+    ] as unknown as ReturnType<typeof readdirSync>);
+
+    const available = getAvailableMigrations();
+    expect(available).not.toContain('restore-halden-peaks.proposed.sql');
+    expect(available).toEqual(['001_initial.sql']);
+  });
+
+  it('MIGRATION_FILE_PATTERN rejects non-numbered files', () => {
+    expect(MIGRATION_FILE_PATTERN.test('001_initial.sql')).toBe(true);
+    expect(MIGRATION_FILE_PATTERN.test('013_add_customer_purchases.sql')).toBe(true);
+    expect(MIGRATION_FILE_PATTERN.test('restore-halden-peaks.proposed.sql')).toBe(false);
+    expect(MIGRATION_FILE_PATTERN.test('README.md')).toBe(false);
+    expect(MIGRATION_FILE_PATTERN.test('notes.txt')).toBe(false);
+  });
+
+  it('runMigrations does not attempt to run the proposed restore file', async () => {
+    mockReaddirSync.mockReturnValue([
+      { name: '006_product_media.sql', isFile: () => true },
+      { name: 'restore-halden-peaks.proposed.sql', isFile: () => true },
+    ] as unknown as ReturnType<typeof readdirSync>);
+
+    mockReadFileSync.mockReturnValue(
+      'CREATE TABLE IF NOT EXISTS product_media (id UUID PRIMARY KEY);'
+    );
+
+    mockQuery.mockResolvedValueOnce(mockQueryResult); // pg_advisory_lock
+    mockQuery.mockResolvedValueOnce(mockQueryResult); // ensureMigrationTable
+    mockQuery.mockResolvedValueOnce({ rows: [] }); // getAppliedMigrations
+    mockQuery.mockResolvedValueOnce(mockQueryResult); // migration 006 SQL
+    mockQuery.mockResolvedValueOnce(mockQueryResult); // INSERT INTO schema_migrations
+
+    await runMigrations();
+
+    // Verify readFileSync was only called for the numbered migration (exactly once)
+    expect(mockReadFileSync).toHaveBeenCalledTimes(1);
+    expect(mockReadFileSync).toHaveBeenCalledWith(
+      expect.stringContaining('006_product_media.sql'),
+      'utf8'
+    );
+    expect(mockReadFileSync).not.toHaveBeenCalledWith(
+      expect.stringContaining('restore-halden-peaks.proposed.sql'),
+      'utf8'
     );
   });
 });

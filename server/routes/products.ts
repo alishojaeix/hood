@@ -11,6 +11,9 @@ router.get('/', optionalAuth, productController.getAll);
 router.get('/:id', optionalAuth, productController.getById);
 router.get('/slug/:slug', optionalAuth, productController.getBySlug);
 
+// Customer - purchased products
+router.get('/me/purchased', authenticate, authorize('customer'), productController.getPurchased);
+
 // Admin routes
 router.post('/', authenticate, authorize('super_admin'), csrfProtection, productController.create);
 router.put('/:id', authenticate, authorize('super_admin'), csrfProtection, productController.update);

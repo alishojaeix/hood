@@ -26,10 +26,6 @@ export const ProductPreviewModal: React.FC<ProductPreviewModalProps> = ({
     (m: ProductMedia) => m.mediaType === 'gallery_image' && m.url
   );
 
-  const livePreviewUrl =
-    product.livePreviewUrl || product.demoVideo || product.video || '';
-  const hasLivePreview = /^https?:\/\//i.test(livePreviewUrl);
-
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -41,14 +37,6 @@ export const ProductPreviewModal: React.FC<ProductPreviewModalProps> = ({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
-
-  const openExternalUrl = useCallback((url: string) => {
-    try {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch {
-      window.location.assign(url);
-    }
-  }, []);
 
   return (
     <div
@@ -171,29 +159,6 @@ export const ProductPreviewModal: React.FC<ProductPreviewModalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/40">
-              {hasLivePreview ? (
-                <button
-                  type="button"
-                  onClick={() => openExternalUrl(livePreviewUrl)}
-                  className="px-gutter-lg py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-black hover:bg-dark-primary cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <span>View Live Preview</span>
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      open_in_new
-                    </span>
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  className="px-gutter-lg py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest/50 font-label text-label-md font-black cursor-not-allowed"
-                >
-                  View Live Preview
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -202,7 +167,7 @@ export const ProductPreviewModal: React.FC<ProductPreviewModalProps> = ({
                 }}
                 className="px-gutter-lg py-2 rounded-full bg-dark-on-surface text-dark-surface-container-lowest font-label text-label-md font-black hover:bg-dark-primary cursor-pointer"
               >
-                Buy Template
+                خرید قالب
               </button>
               <a
                 href={resolveTelegramUrl(product.telegramLink)}
@@ -210,7 +175,7 @@ export const ProductPreviewModal: React.FC<ProductPreviewModalProps> = ({
                 rel="noopener noreferrer"
                 className="px-gutter-lg py-2 rounded-full border border-dark-outline-variant font-label text-label-md font-bold text-dark-on-surface hover:border-dark-on-surface cursor-pointer"
               >
-                Ask on Telegram
+                استعلام و خرید از تلگرام
               </a>
             </div>
           </div>

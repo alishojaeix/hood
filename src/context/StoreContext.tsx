@@ -144,6 +144,7 @@ const ROUTE_PATHS: Record<RouteId, string> = {
   'site-cart': '/cart',
   'site-checkout': '/checkout',
   'site-login': '/login',
+  'site-account': '/account',
   'admin-dashboard': '/admin',
   'admin-products': '/admin/products',
   'admin-product-editor': '/admin/products/editor',

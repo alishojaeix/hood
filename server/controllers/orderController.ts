@@ -1,9 +1,11 @@
 import { Request, Response } from 'express';
+import { AuthRequest } from '../middleware/auth.js';
 import { randomBytes } from 'crypto';
 import { orderRepository } from '../repositories/orderRepository.js';
 import { auditService } from '../services/auditService.js';
 import { mapOrderToApi } from '../utils/apiMappers.js';
 import { query, transaction } from '../utils/db.js';
+import { toCamelCaseObject } from '../utils/caseMapper.js';
 
 // Valid order status transitions
 const VALID_ORDER_TRANSITIONS: Record<string, string[]> = {
@@ -38,10 +40,11 @@ function toOptionalString(value: unknown): string | null {
   return str.length > 0 ? str : null;
 }
 
-function toIntegerCents(value: unknown): number {
+function toIntegerToman(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.round(n));
+  if (!Number.isInteger(n) || n < 0) return 0;
+  return n;
 }
 
 function generateOrderNumber(): string {
@@ -89,9 +92,9 @@ function extractOrderItems(body: Record<string, any>): OrderItemInput[] {
       const unitPriceRaw = pickDefined(item, ['unitPrice', 'unit_price']);
       const unitPriceCents =
         unitPriceCentsRaw !== undefined
-          ? toIntegerCents(unitPriceCentsRaw)
+          ? toIntegerToman(unitPriceCentsRaw)
           : unitPriceRaw !== undefined
-            ? toIntegerCents(Number(unitPriceRaw) * 100)
+            ? toIntegerToman(unitPriceRaw)
             : 0;
       const productId = toOptionalString(
         pickDefined(item, ['productId', 'product_id', 'id'])
@@ -181,6 +184,53 @@ export class OrderController {
     } catch (error: any) {
       console.error('[order.getByOrderNumber]', error);
       res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load order' } });
+    }
+  };
+
+  /** GET /api/orders/me — authenticated customer's own orders. */
+  getMine = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      if (!req.user || req.user.role !== 'customer') {
+        res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Customer access required' } });
+        return;
+      }
+      const { page, limit } = req.query;
+      const pageNum = Math.max(1, page ? parseInt(String(page), 10) || 1 : 1);
+      const limitNum = Math.min(200, Math.max(1, limit ? parseInt(String(limit), 10) || 20 : 20));
+      const offset = (pageNum - 1) * limitNum;
+
+      const result = await query(
+        `SELECT o.*,
+          COALESCE(
+            (SELECT string_agg(oi.product_name, ' + ' ORDER BY oi.created_at)
+             FROM order_items oi WHERE oi.order_id = o.id),
+            ''
+          ) AS product_name,
+          COALESCE(
+            (SELECT SUM(oi.quantity)::int FROM order_items oi WHERE oi.order_id = o.id),
+            0
+          ) AS quantity
+         FROM orders o
+         WHERE o.user_id = $1
+         ORDER BY o.created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [req.user.id, limitNum, offset]
+      );
+      const countResult = await query(
+        'SELECT COUNT(*) FROM orders o WHERE o.user_id = $1',
+        [req.user.id]
+      );
+      const total = parseInt(countResult.rows[0].count, 10);
+      res.status(200).json({
+        data: result.rows.map((row) => mapOrderToApi(toCamelCaseObject(row))),
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum),
+      });
+    } catch (error: any) {
+      console.error('[order.getMine]', error);
+      res.status(500).json({ error: { code: 'FETCH_ERROR', message: 'Failed to load orders' } });
     }
   };
 
@@ -668,3 +718,4 @@ export class OrderController {
 }
 
 export const orderController = new OrderController();
+

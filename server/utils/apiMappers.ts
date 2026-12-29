@@ -5,7 +5,7 @@
  * to the frontend API response shapes defined in src/types.ts and docs/API_CONTRACT.md.
  *
  * Transformations applied:
- * - cents → regular numbers (divide by 100)
+ * - Toman integers passed through unchanged (no divide by 100)
  * - Date → ISO 8601 string
  * - Field name alignment (categoryId → category, priceCents → price, etc.)
  * - Missing fields → safe defaults
@@ -74,11 +74,11 @@ export function mapProductToApi(product: any): any {
     gallery: Array.isArray(product.gallery) ? product.gallery : [],
     price:
       (product.priceCents ?? product.price_cents) != null
-        ? (product.priceCents ?? product.price_cents) / 100
+        ? Number(product.priceCents ?? product.price_cents)
         : 0,
     discountPrice:
       (product.discountPriceCents ?? product.discount_price_cents) != null
-        ? (product.discountPriceCents ?? product.discount_price_cents) / 100
+        ? Number(product.discountPriceCents ?? product.discount_price_cents)
         : null,
     stock: product.stock ?? 0,
     status: product.status ?? 'draft',
@@ -117,7 +117,7 @@ export function mapOrderToApi(order: any): any {
     quantity: order.quantity ?? order.itemCount ?? order.item_count ?? 0,
     amount:
       (order.totalCents ?? order.total_cents) != null
-        ? (order.totalCents ?? order.total_cents) / 100
+        ? Number(order.totalCents ?? order.total_cents)
         : 0,
     date: createdIso ? createdIso.slice(0, 10) : '',
     time: createdIso ? createdIso.slice(11, 19) : '',
@@ -153,7 +153,7 @@ export function mapCustomerToApi(customer: any): any {
     phone: customer.phone ?? '',
     email: customer.email ?? '',
     orderCount: customer.orderCount ?? customer.order_count ?? 0,
-    totalSpent: totalSpentCents != null ? totalSpentCents / 100 : 0,
+    totalSpent: totalSpentCents != null ? Number(totalSpentCents) : 0,
     lastOrderDate: toIsoDate(lastOrderDate),
     joinedDate: toIsoDate(joinedDate),
     tier: customer.tier ?? '',
@@ -173,15 +173,15 @@ export function mapDiscountToApi(discount: any): any {
     type: discount.type ?? 'percentage',
     value:
       (discount.valueCents ?? discount.value_cents) != null
-        ? (discount.valueCents ?? discount.value_cents) / 100
+        ? Number(discount.valueCents ?? discount.value_cents)
         : 0,
     minPurchase:
       (discount.minPurchaseCents ?? discount.min_purchase_cents) != null
-        ? (discount.minPurchaseCents ?? discount.min_purchase_cents) / 100
+        ? Number(discount.minPurchaseCents ?? discount.min_purchase_cents)
         : 0,
     maxDiscount:
       (discount.maxDiscountCents ?? discount.max_discount_cents) != null
-        ? (discount.maxDiscountCents ?? discount.max_discount_cents) / 100
+        ? Number(discount.maxDiscountCents ?? discount.max_discount_cents)
         : null,
     startDate: toIsoDate(startDate),
     endDate: toIsoDate(endDate),
@@ -271,3 +271,4 @@ export function mapCategoryToApi(category: any): any {
     updatedAt: toIsoString(updatedAt),
   };
 }
+

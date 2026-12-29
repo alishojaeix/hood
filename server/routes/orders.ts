@@ -8,6 +8,9 @@ const router = Router();
 // Authenticated - create order (customer accounts only)
 router.post('/', authenticate, authorize('customer'), orderController.create);
 
+// Customer - own orders
+router.get('/me', authenticate, authorize('customer'), orderController.getMine);
+
 // Public - get order by number (for customers)
 router.get('/number/:orderNumber', orderController.getByOrderNumber);
 

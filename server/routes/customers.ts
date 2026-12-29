@@ -5,6 +5,9 @@ import { csrfProtection } from '../middleware/csrf.js';
 
 const router = Router();
 
+// Customer routes
+router.get('/me', authenticate, authorize('customer'), customerController.me);
+
 // Admin routes
 router.get('/', authenticate, authorize('super_admin'), customerController.getAll);
 router.get('/:id', authenticate, authorize('super_admin'), customerController.getById);

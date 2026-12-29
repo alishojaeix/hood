@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { toCents, validateProductInput } from '../../server/controllers/productController';
+import { toToman, validateProductInput } from '../../server/controllers/productController';
 
-describe('product price validation (root cause: int4 overflow on price_cents)', () => {
-  it('converts a 30,000,000 toman price to 3,000,000,000 cents (exceeds int4 max)', () => {
-    expect(toCents(30000000)).toBe(3000000000);
-    expect(3000000000).toBeGreaterThan(2147483647);
+describe('product price validation (integer toman, no ×100 multiplication)', () => {
+  it('converts a 30,000,000 toman price to 30,000,000 toman (no ×100 multiplication)', () => {
+    expect(toToman(30000000)).toBe(30000000);
+    expect(Number.isSafeInteger(toToman(30000000))).toBe(true);
   });
 
   it('rejects non-numeric and negative prices', async () => {
@@ -25,7 +25,7 @@ describe('product price validation (root cause: int4 overflow on price_cents)', 
   it('accepts a large valid price (30,000,000) with no validation error', async () => {
     const mapped: Record<string, unknown> = {
       name: 'Halden Peaks Residences', sku: 'HOOD-TPL-001', slug: 'halden-peaks-residences',
-      categoryId: 'cat-1', priceCents: toCents(30000000), stock: 1,
+      categoryId: 'cat-1', priceCents: toToman(30000000), stock: 1,
     };
     const errors = await validateProductInput(
       { name: mapped.name, sku: mapped.sku, slug: mapped.slug, category: mapped.categoryId, price: 30000000, stock: 1 } as any,
@@ -65,14 +65,15 @@ describe('product price validation (root cause: int4 overflow on price_cents)', 
   });
 
   it('accepts valid discount price not exceeding price', async () => {
-    const mapped: Record<string, unknown> = { name: 'x', sku: 'x', slug: 'x', categoryId: 'c', priceCents: toCents(30000000), discountPriceCents: toCents(10000000), stock: 0 };
+    const mapped: Record<string, unknown> = { name: 'x', sku: 'x', slug: 'x', categoryId: 'c', priceCents: toToman(30000000), discountPriceCents: toToman(10000000), stock: 0 };
     const errors = await validateProductInput({ category: 'c', discountPrice: 10000000 } as any, mapped);
     expect(errors).toEqual([]);
   });
 
   it('rejects discount price exceeding the product price', async () => {
-    const mapped: Record<string, unknown> = { name: 'x', sku: 'x', slug: 'x', categoryId: 'c', priceCents: toCents(30000000), discountPriceCents: toCents(40000000), stock: 0 };
+    const mapped: Record<string, unknown> = { name: 'x', sku: 'x', slug: 'x', categoryId: 'c', priceCents: toToman(30000000), discountPriceCents: toToman(40000000), stock: 0 };
     const errors = await validateProductInput({ category: 'c', discountPrice: 40000000 } as any, mapped);
     expect(errors.some((e) => e.field === 'discountPrice')).toBe(true);
   });
 });
+

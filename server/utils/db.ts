@@ -47,6 +47,54 @@ function buildPoolConfig() {
 
 export const pool = new Pool(buildPoolConfig() as any);
 
+/**
+ * Creates a standalone connection pool from a raw DATABASE_URL string, without
+ * depending on the full application configuration. Used by the migration runner
+ * so that migration status inspection and execution do not require SESSION_SECRET
+ * or other application-level secrets.
+ *
+ * The returned pool is independent of the shared `pool` used by the application.
+ * Callers are responsible for ending it when migration work completes.
+ */
+export function createPoolFromUrl(databaseUrl: string): Pool {
+  const sslDisabled = /[?&]sslmode=disable/i.test(databaseUrl);
+  const sslRequired =
+    /[?&]sslmode=(require|verify-ca|verify-full)/i.test(databaseUrl) ||
+    /supabase\.(co|com)|pooler\.supabase/i.test(databaseUrl);
+  const useSsl = !sslDisabled && sslRequired;
+
+  // For local localhost connections, prefer explicit options.
+  // This avoids SCRAM password-string issues on local trust-auth setups.
+  const match = databaseUrl.match(/^postgresql:\/\/([^:]+)(?::([^@]*))?@([^:\/]+)(?::(\d+))?\/([^?]+)(\?.*)?$/);
+  if (match) {
+    const [, user, password, host, port, database] = match;
+    const isLocalhost = host === 'localhost' || host === '127.0.0.1';
+    if (isLocalhost) {
+      return new Pool({
+        user,
+        host: '127.0.0.1',
+        port: port ? Number(port) : 5432,
+        database,
+        password: password ?? '',
+        ssl: false as const,
+        max: 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+        application_name: 'hood-migration-runner',
+      });
+    }
+  }
+
+  return new Pool({
+    connectionString: databaseUrl,
+    ssl: useSsl ? { rejectUnauthorized: false } : false,
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    application_name: 'hood-migration-runner',
+  });
+}
+
 pool.on('connect', () => {
   // eslint-disable-next-line no-console
   console.log('Database client connected');
