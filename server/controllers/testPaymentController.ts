@@ -47,7 +47,7 @@ export class TestPaymentController {
 
       // Verify order exists and retrieve customer email for ownership check.
       const orderResult = await query(
-        `SELECT o.id, o.order_number, o.total_cents, o.payment_status, o.order_status,
+        `SELECT o.id, o.order_number, o.total_toman, o.payment_status, o.order_status,
                 o.customer_id, o.user_id, c.email as customer_email
          FROM orders o
          JOIN customers c ON c.id = o.customer_id
@@ -171,3 +171,4 @@ export class TestPaymentController {
 }
 
 export const testPaymentController = new TestPaymentController();
+

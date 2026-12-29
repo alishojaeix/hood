@@ -38,12 +38,12 @@ function extractCustomerPatch(body: Record<string, any>): Record<string, unknown
   const orderCount = pickDefined(body, ['orderCount', 'order_count']);
   if (orderCount !== undefined) assign('orderCount', Math.max(0, Math.floor(Number(orderCount) || 0)));
 
-  const totalSpentCents = pickDefined(body, ['totalSpentCents', 'total_spent_cents']);
+  const totalSpentToman = pickDefined(body, ['totalSpentToman', 'total_spent_toman']);
   const totalSpent = pickDefined(body, ['totalSpent', 'total_spent']);
-  if (totalSpentCents !== undefined) {
-    assign('totalSpentCents', Math.max(0, Math.round(Number(totalSpentCents) || 0)));
+  if (totalSpentToman !== undefined) {
+    assign('totalSpentToman', Math.max(0, Math.round(Number(totalSpentToman) || 0)));
   } else if (totalSpent !== undefined) {
-    assign('totalSpentCents', Math.max(0, Math.round(Number(totalSpent) || 0)));
+    assign('totalSpentToman', Math.max(0, Math.round(Number(totalSpent) || 0)));
   }
 
   const lastOrderDate = pickDefined(body, ['lastOrderDate', 'last_order_date']);
@@ -166,4 +166,5 @@ export class CustomerController {
 }
 
 export const customerController = new CustomerController();
+
 

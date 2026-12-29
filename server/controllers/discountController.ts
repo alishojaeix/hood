@@ -74,27 +74,27 @@ export class DiscountController {
         return;
       }
 
-      const valueCentsInput = pickDefined(body, ['valueCents', 'value_cents']);
+      const valueTomanInput = pickDefined(body, ['valueToman', 'value_toman']);
       const valueInput = pickDefined(body, ['value']);
-      const valueCents =
-        valueCentsInput !== undefined
-          ? Math.max(0, Math.round(Number(valueCentsInput) || 0))
+      const valueToman =
+        valueTomanInput !== undefined
+          ? Math.max(0, Math.round(Number(valueTomanInput) || 0))
           : Math.max(0, toTomanOrNull(valueInput) ?? 0);
 
-      const minPurchaseCentsInput = pickDefined(body, ['minPurchaseCents', 'min_purchase_cents']);
+      const minPurchaseTomanInput = pickDefined(body, ['minPurchaseToman', 'min_purchase_toman']);
       const minPurchaseInput = pickDefined(body, ['minPurchase', 'min_purchase']);
-      const minPurchaseCents =
-        minPurchaseCentsInput !== undefined
-          ? Math.max(0, Math.round(Number(minPurchaseCentsInput) || 0))
+      const minPurchaseToman =
+        minPurchaseTomanInput !== undefined
+          ? Math.max(0, Math.round(Number(minPurchaseTomanInput) || 0))
           : Math.max(0, toTomanOrNull(minPurchaseInput) ?? 0);
 
-      const maxDiscountCentsInput = pickDefined(body, ['maxDiscountCents', 'max_discount_cents']);
+      const maxDiscountTomanInput = pickDefined(body, ['maxDiscountToman', 'max_discount_toman']);
       const maxDiscountInput = pickDefined(body, ['maxDiscount', 'max_discount']);
-      const maxDiscountCents =
-        maxDiscountCentsInput !== undefined
-          ? maxDiscountCentsInput === null || maxDiscountCentsInput === ''
+      const maxDiscountToman =
+        maxDiscountTomanInput !== undefined
+          ? maxDiscountTomanInput === null || maxDiscountTomanInput === ''
             ? null
-            : Math.max(0, Math.round(Number(maxDiscountCentsInput) || 0))
+            : Math.max(0, Math.round(Number(maxDiscountTomanInput) || 0))
           : toTomanOrNull(maxDiscountInput);
 
       const startDate = normalizeDate(pickDefined(body, ['startDate', 'start_date']));
@@ -108,14 +108,14 @@ export class DiscountController {
 
       const result = await query(
         `INSERT INTO discount_codes
-          (code, type, value_cents, min_purchase_cents, max_discount_cents, start_date, end_date, used_count, usage_limit, applicable_product, applicable_category, status)
+          (code, type, value_toman, min_purchase_toman, max_discount_toman, start_date, end_date, used_count, usage_limit, applicable_product, applicable_category, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
         [
           code,
           normalizeType(body.type),
-          valueCents,
-          minPurchaseCents,
-          maxDiscountCents,
+          valueToman,
+          minPurchaseToman,
+          maxDiscountToman,
           startDate,
           endDate,
           usedCount,
@@ -149,34 +149,34 @@ export class DiscountController {
         return;
       }
 
-      const valueCentsInput = pickDefined(body, ['valueCents', 'value_cents']);
+      const valueTomanInput = pickDefined(body, ['valueToman', 'value_toman']);
       const valueInput = pickDefined(body, ['value']);
-      const valueCents =
-        valueCentsInput !== undefined
-          ? Math.max(0, Math.round(Number(valueCentsInput) || 0))
+      const valueToman =
+        valueTomanInput !== undefined
+          ? Math.max(0, Math.round(Number(valueTomanInput) || 0))
           : valueInput !== undefined
           ? Math.max(0, toTomanOrNull(valueInput) ?? 0)
-          : existing.value_cents;
+          : existing.value_toman;
 
-      const minPurchaseCentsInput = pickDefined(body, ['minPurchaseCents', 'min_purchase_cents']);
+      const minPurchaseTomanInput = pickDefined(body, ['minPurchaseToman', 'min_purchase_toman']);
       const minPurchaseInput = pickDefined(body, ['minPurchase', 'min_purchase']);
-      const minPurchaseCents =
-        minPurchaseCentsInput !== undefined
-          ? Math.max(0, Math.round(Number(minPurchaseCentsInput) || 0))
+      const minPurchaseToman =
+        minPurchaseTomanInput !== undefined
+          ? Math.max(0, Math.round(Number(minPurchaseTomanInput) || 0))
           : minPurchaseInput !== undefined
           ? Math.max(0, toTomanOrNull(minPurchaseInput) ?? 0)
-          : existing.min_purchase_cents;
+          : existing.min_purchase_toman;
 
-      const maxDiscountCentsInput = pickDefined(body, ['maxDiscountCents', 'max_discount_cents']);
+      const maxDiscountTomanInput = pickDefined(body, ['maxDiscountToman', 'max_discount_toman']);
       const maxDiscountInput = pickDefined(body, ['maxDiscount', 'max_discount']);
-      const maxDiscountCents =
-        maxDiscountCentsInput !== undefined
-          ? maxDiscountCentsInput === null || maxDiscountCentsInput === ''
+      const maxDiscountToman =
+        maxDiscountTomanInput !== undefined
+          ? maxDiscountTomanInput === null || maxDiscountTomanInput === ''
             ? null
-            : Math.max(0, Math.round(Number(maxDiscountCentsInput) || 0))
+            : Math.max(0, Math.round(Number(maxDiscountTomanInput) || 0))
           : maxDiscountInput !== undefined
           ? toTomanOrNull(maxDiscountInput)
-          : existing.max_discount_cents;
+          : existing.max_discount_toman;
 
       const startDateInput = pickDefined(body, ['startDate', 'start_date']);
       const endDateInput = pickDefined(body, ['endDate', 'end_date']);
@@ -218,7 +218,7 @@ export class DiscountController {
 
       const result = await query(
         `UPDATE discount_codes
-         SET code = $2, type = $3, value_cents = $4, min_purchase_cents = $5, max_discount_cents = $6,
+         SET code = $2, type = $3, value_toman = $4, min_purchase_toman = $5, max_discount_toman = $6,
              start_date = $7, end_date = $8, used_count = $9, usage_limit = $10,
              applicable_product = $11, applicable_category = $12, status = $13, updated_at = CURRENT_TIMESTAMP
          WHERE id = $1 RETURNING *`,
@@ -226,9 +226,9 @@ export class DiscountController {
           req.params.id,
           code,
           type,
-          valueCents,
-          minPurchaseCents,
-          maxDiscountCents,
+          valueToman,
+          minPurchaseToman,
+          maxDiscountToman,
           startDate,
           endDate,
           usedCount,
@@ -261,4 +261,5 @@ export class DiscountController {
 }
 
 export const discountController = new DiscountController();
+
 

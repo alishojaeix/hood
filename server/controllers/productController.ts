@@ -46,7 +46,7 @@ const SLUG_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 /**
  * Structured, user-facing (Persian) validation for product creation input.
- * Runs after field mapping so resolved values (categoryId, priceCents, ...)
+ * Runs after field mapping so resolved values (categoryId, priceToman, ...)
  * are available. Returns zero errors when the input is acceptable.
  */
 export async function validateProductInput(
@@ -92,7 +92,7 @@ export async function validateProductInput(
     const n = Number(rawDiscount);
     if (!Number.isFinite(n) || n < 0) {
       errors.push(productFieldError('discountPrice', 'INVALID_DISCOUNT', 'قیمت تخفیف باید عدد معتبر باشد.'));
-    } else if (mapped.priceCents != null && Number(mapped.discountPriceCents ?? 0) > Number(mapped.priceCents)) {
+    } else if (mapped.priceToman != null && Number(mapped.discountPriceToman ?? 0) > Number(mapped.priceToman)) {
       errors.push(productFieldError('discountPrice', 'DISCOUNT_EXCEEDS_PRICE', 'قیمت تخفیف نمی‌تواند از قیمت محصول بیشتر باشد.'));
     }
   }
@@ -149,23 +149,23 @@ async function mapProductInput(
 
   const price = pickDefined(body, ['price']);
   if (price !== undefined) {
-    assign('priceCents', toToman(price) ?? 0);
+    assign('priceToman', toToman(price) ?? 0);
   } else {
-    const toman = pickDefined(body, ['priceCents', 'price_cents']);
-    if (toman !== undefined) assign('priceCents', Number(toman) || 0);
+    const toman = pickDefined(body, ['priceToman', 'price_toman']);
+    if (toman !== undefined) assign('priceToman', Number(toman) || 0);
   }
 
   const discountPrice = pickDefined(body, ['discountPrice']);
   if (discountPrice !== undefined) {
     assign(
-      'discountPriceCents',
+      'discountPriceToman',
       discountPrice === null || discountPrice === '' ? null : toToman(discountPrice)
     );
   } else {
-    const toman = pickDefined(body, ['discountPriceCents', 'discount_price_cents']);
+    const toman = pickDefined(body, ['discountPriceToman', 'discount_price_toman']);
     if (toman !== undefined) {
       assign(
-        'discountPriceCents',
+        'discountPriceToman',
         toman === null || toman === '' ? null : Number(toman) || 0
       );
     }
@@ -344,8 +344,8 @@ export class ProductController {
           fullDescription: row.full_description ?? '',
           mainImage: row.main_image_url ?? '',
           gallery: [],
-          price: Number(row.price_cents ?? 0),
-          discountPrice: row.discount_price_cents != null ? Number(row.discount_price_cents) : null,
+          price: Number(row.price_toman ?? 0),
+          discountPrice: row.discount_price_toman != null ? Number(row.discount_price_toman) : null,
           stock: row.stock ?? 0,
           status: row.status,
           featured: row.featured ?? false,
@@ -408,7 +408,7 @@ export class ProductController {
       }
       if (!data.model) data.model = 'ALM-NEW';
       if (data.status === undefined) data.status = 'draft';
-      if (data.priceCents === undefined) data.priceCents = 0;
+      if (data.priceToman === undefined) data.priceToman = 0;
 
       const created = await productRepository.create(data);
       const productId = (created as any).id;
@@ -518,4 +518,5 @@ export class ProductController {
 }
 
 export const productController = new ProductController();
+
 

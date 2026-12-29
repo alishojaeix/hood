@@ -22,8 +22,8 @@ describe('apiMappers - Product', () => {
       shortDescription: 'Short desc',
       fullDescription: 'Full desc',
       mainImageUrl: 'https://example.com/img.jpg',
-      priceCents: 150,
-      discountPriceCents: 120,
+      priceToman: 150,
+      discountPriceToman: 120,
       stock: 10,
       status: 'published',
       featured: true,
@@ -50,13 +50,13 @@ describe('apiMappers - Product', () => {
     expect(result.createdAt).toBe('2026-01-01T00:00:00.000Z');
   });
 
-  it('handles null priceCents', () => {
-    const result = mapProductToApi({ priceCents: null });
+  it('handles null priceToman', () => {
+    const result = mapProductToApi({ priceToman: null });
     expect(result.price).toBe(0);
   });
 
-  it('handles null discountPriceCents', () => {
-    const result = mapProductToApi({ discountPriceCents: null });
+  it('handles null discountPriceToman', () => {
+    const result = mapProductToApi({ discountPriceToman: null });
     expect(result.discountPrice).toBe(null);
   });
 
@@ -96,7 +96,7 @@ describe('apiMappers - Order', () => {
       customerName: 'John Doe',
       customerPhone: '+1234567890',
       customerAddress: '123 Main St',
-      totalCents: 250,
+      totalToman: 250,
       paymentStatus: 'paid',
       orderStatus: 'completed',
       shippingStatus: 'delivered',
@@ -131,7 +131,7 @@ describe('apiMappers - Customer', () => {
       phone: '+1234567890',
       email: 'john@example.com',
       orderCount: 3,
-      totalSpentCents: 750,
+      totalSpentToman: 750,
       lastOrderDate: '2026-01-01T00:00:00Z',
       joinedDate: '2026-01-01T00:00:00Z',
       tier: 'gold',
@@ -187,9 +187,9 @@ describe('apiMappers - Discount', () => {
       id: 'disc-1',
       code: 'SAVE20',
       type: 'percentage',
-      valueCents: 20,
-      minPurchaseCents: 100,
-      maxDiscountCents: 50,
+      valueToman: 20,
+      minPurchaseToman: 100,
+      maxDiscountToman: 50,
       startDate: '2026-01-01',
       endDate: '2026-12-31',
       usedCount: 5,
@@ -209,8 +209,8 @@ describe('apiMappers - Discount', () => {
     expect(result.status).toBe('active');
   });
 
-  it('handles null maxDiscountCents', () => {
-    const result = mapDiscountToApi({ maxDiscountCents: null });
+  it('handles null maxDiscountToman', () => {
+    const result = mapDiscountToApi({ maxDiscountToman: null });
     expect(result.maxDiscount).toBe(null);
   });
 
@@ -369,7 +369,7 @@ describe('apiMappers - Product live preview and media flags', () => {
       name: 'Halden Peaks Residences',
       live_preview_url: 'https://hood-gilt.vercel.app/preview/halden-peaks',
       mainImageUrl: 'https://example.com/main.jpg',
-      priceCents: 4500000,
+      priceToman: 4500000,
       stock: 5,
       status: 'published',
       media: [
@@ -442,4 +442,5 @@ describe('apiMappers - Product live preview and media flags', () => {
     expect(result.media).toEqual([]);
   });
 });
+
 

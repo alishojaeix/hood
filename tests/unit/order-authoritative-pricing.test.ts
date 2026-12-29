@@ -46,7 +46,7 @@ function orderItemInsertCalls(): any[][] {
 function productPriceLookupCall(): any[] | null {
   const call = queryMock.mock.calls.find((c: any[]) =>
     typeof c[0] === 'string' &&
-    String(c[0]).includes('price_cents') &&
+    String(c[0]).includes('price_toman') &&
     String(c[0]).includes('FROM products')
   );
   return call ? call[1] : null;
@@ -65,7 +65,7 @@ const VALID_PRICE_TOMAN = 30000000;
 function mockSuccessfulOrderFlow(): void {
   // Product price lookup: published product
   queryMock.mockResolvedValueOnce({
-    rows: [{ id: VALID_PRODUCT_ID, price_cents: VALID_PRICE_TOMAN, status: 'published' }],
+    rows: [{ id: VALID_PRODUCT_ID, price_toman: VALID_PRICE_TOMAN, status: 'published' }],
     rowCount: 1,
   });
   // Customer purchases check: no existing purchase
@@ -76,7 +76,7 @@ function mockSuccessfulOrderFlow(): void {
   queryMock.mockResolvedValueOnce({ rows: [{ id: 'cust-1' }], rowCount: 1 });
   // INSERT INTO orders RETURNING *
   queryMock.mockResolvedValueOnce({
-    rows: [{ id: 'ord-1', total_cents: VALID_PRICE_TOMAN, order_number: 'ALM-TEST', user_id: 'user-1' }],
+    rows: [{ id: 'ord-1', total_toman: VALID_PRICE_TOMAN, order_number: 'ALM-TEST', user_id: 'user-1' }],
     rowCount: 1,
   });
   // INSERT INTO order_items
@@ -125,7 +125,7 @@ describe('order creation — discount security', () => {
         customerName: 'X',
         customerPhone: '09123456789',
         customerAddress: 'Tehran',
-        discountCents: 999999999999,
+        discountToman: 999999999999,
         items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 1 }],
       }),
       res
@@ -134,9 +134,9 @@ describe('order creation — discount security', () => {
     expect(res.statusCode).toBe(201);
     const params = orderInsertCall();
     expect(params).toBeDefined();
-    // discount_cents is parameter $8 in the orders INSERT (user_id is $2)
+    // discount_toman is parameter $8 in the orders INSERT (user_id is $2)
     expect(params![7]).toBe(0);
-    // total_cents is parameter $9, equals subtotal (no discount applied)
+    // total_toman is parameter $9, equals subtotal (no discount applied)
     expect(params![8]).toBe(VALID_PRICE_TOMAN);
   });
 
@@ -149,7 +149,7 @@ describe('order creation — discount security', () => {
         customerName: 'X',
         customerPhone: '09123456789',
         customerAddress: 'Tehran',
-        discountCents: -500000,
+        discountToman: -500000,
         items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 1 }],
       }),
       res
@@ -190,7 +190,7 @@ describe('order creation — discount security', () => {
         customerName: 'X',
         customerPhone: '09123456789',
         customerAddress: 'Tehran',
-        discountCents: 1000,
+        discountToman: 1000,
         items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 1 }],
       }),
       res
@@ -207,7 +207,7 @@ describe('order creation — purchase limit (one per user per product)', () => {
   it('rejects order when user already owns a successful purchase of the product', async () => {
     // Product price lookup: published product
     queryMock.mockResolvedValueOnce({
-      rows: [{ id: VALID_PRODUCT_ID, price_cents: VALID_PRICE_TOMAN, status: 'published' }],
+      rows: [{ id: VALID_PRODUCT_ID, price_toman: VALID_PRICE_TOMAN, status: 'published' }],
       rowCount: 1,
     });
     // Customer purchases check: existing purchase found
@@ -258,7 +258,7 @@ describe('order creation — purchase limit (one per user per product)', () => {
     const otherProductId = '22222222-2222-4222-8222-222222222222';
     // Product price lookup: only the new product found
     queryMock.mockResolvedValueOnce({
-      rows: [{ id: otherProductId, price_cents: VALID_PRICE_TOMAN, status: 'published' }],
+      rows: [{ id: otherProductId, price_toman: VALID_PRICE_TOMAN, status: 'published' }],
       rowCount: 1,
     });
     // Customer purchases check: no existing purchase for this product
@@ -269,7 +269,7 @@ describe('order creation — purchase limit (one per user per product)', () => {
     queryMock.mockResolvedValueOnce({ rows: [{ id: 'cust-1' }], rowCount: 1 });
     // INSERT INTO orders RETURNING *
     queryMock.mockResolvedValueOnce({
-      rows: [{ id: 'ord-2', total_cents: VALID_PRICE_TOMAN, order_number: 'ALM-TEST', user_id: 'user-1' }],
+      rows: [{ id: 'ord-2', total_toman: VALID_PRICE_TOMAN, order_number: 'ALM-TEST', user_id: 'user-1' }],
       rowCount: 1,
     });
     // INSERT INTO order_items
@@ -332,7 +332,7 @@ describe('order creation — unknown product security', () => {
   it('rejects entire order when one of multiple products is unknown', async () => {
     // Product price lookup: only first product found
     queryMock.mockResolvedValueOnce({
-      rows: [{ id: VALID_PRODUCT_ID, price_cents: VALID_PRICE_TOMAN, status: 'published' }],
+      rows: [{ id: VALID_PRODUCT_ID, price_toman: VALID_PRICE_TOMAN, status: 'published' }],
       rowCount: 1,
     });
 
@@ -356,7 +356,7 @@ describe('order creation — unknown product security', () => {
 
   it('rejects order with unpublished product', async () => {
     queryMock.mockResolvedValueOnce({
-      rows: [{ id: VALID_PRODUCT_ID, price_cents: VALID_PRICE_TOMAN, status: 'draft' }],
+      rows: [{ id: VALID_PRODUCT_ID, price_toman: VALID_PRICE_TOMAN, status: 'draft' }],
       rowCount: 1,
     });
 
@@ -399,7 +399,7 @@ describe('order creation — duplicate product IDs in one order', () => {
 });
 
 describe('order creation — client price manipulation resistance', () => {
-  it('overrides client-supplied unitPriceCents with authoritative DB price', async () => {
+  it('overrides client-supplied unitPriceToman with authoritative DB price', async () => {
     mockSuccessfulOrderFlow();
 
     const res = mockRes();
@@ -408,7 +408,7 @@ describe('order creation — client price manipulation resistance', () => {
         customerName: 'X',
         customerPhone: '09123456789',
         customerAddress: 'Tehran',
-        items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 1, unitPriceCents: 1 }],
+        items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 1, unitPriceToman: 1 }],
       }),
       res
     );
@@ -416,7 +416,7 @@ describe('order creation — client price manipulation resistance', () => {
     expect(res.statusCode).toBe(201);
     const itemInserts = orderItemInsertCalls();
     expect(itemInserts.length).toBe(1);
-    // unit_price_cents is parameter $7 in order_items INSERT (params[6])
+    // unit_price_toman is parameter $7 in order_items INSERT (params[6])
     expect(itemInserts[0]![1][6]).toBe(VALID_PRICE_TOMAN);
   });
 
@@ -430,8 +430,8 @@ describe('order creation — client price manipulation resistance', () => {
         customerPhone: '09123456789',
         customerAddress: 'Tehran',
         amount: 1,
-        totalCents: 1,
-        items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 2, unitPriceCents: 1 }],
+        totalToman: 1,
+        items: [{ productId: VALID_PRODUCT_ID, productName: 'Widget', quantity: 2, unitPriceToman: 1 }],
       }),
       res
     );
@@ -647,7 +647,7 @@ describe('order creation — no side effects on validation failure', () => {
   it('does not create order when user already purchased the product', async () => {
     // Product price lookup: published product
     queryMock.mockResolvedValueOnce({
-      rows: [{ id: VALID_PRODUCT_ID, price_cents: VALID_PRICE_TOMAN, status: 'published' }],
+      rows: [{ id: VALID_PRODUCT_ID, price_toman: VALID_PRICE_TOMAN, status: 'published' }],
       rowCount: 1,
     });
     // Customer purchases check: existing purchase found
@@ -673,4 +673,5 @@ describe('order creation — no side effects on validation failure', () => {
     expect(transactionMock).not.toHaveBeenCalled();
   });
 });
+
 

@@ -1,6 +1,6 @@
 /**
  * Converts a snake_case string to camelCase.
- * e.g. "price_cents" → "priceCents", "created_at" → "createdAt"
+ * e.g. "price_toman" → "priceToman", "created_at" → "createdAt"
  */
 export function toCamelCase(str: string): string {
   return str.replace(/[_-\s](.)/g, (_match, char) => char.toUpperCase());
@@ -9,7 +9,7 @@ export function toCamelCase(str: string): string {
 /**
  * Converts a camelCase (or PascalCase) string to snake_case.
  * Already snake_case strings are preserved.
- * e.g. "priceCents" → "price_cents", "createdAt" → "created_at"
+ * e.g. "priceToman" → "price_toman", "createdAt" → "created_at"
  */
 export function toSnakeCase(str: string): string {
   return str

@@ -5,11 +5,11 @@ import { auditService } from '../services/auditService.js';
 export class PaymentController {
   createPaymentRequest = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { orderId, amountCents, currency, provider } = req.body ?? {};
+      const { orderId, amountToman, currency, provider } = req.body ?? {};
 
       // Verify order exists and belongs to user
       const orderResult = await query(
-        'SELECT id, total_cents, currency, payment_status FROM orders WHERE id = $1',
+        'SELECT id, total_toman, currency, payment_status FROM orders WHERE id = $1',
         [orderId]
       );
       if (!orderResult.rows[0]) {
@@ -24,7 +24,7 @@ export class PaymentController {
       }
 
       // Validate amount matches order total
-      if (Number(amountCents) !== Number(order.total_cents)) {
+      if (Number(amountToman) !== Number(order.total_toman)) {
         res
           .status(400)
           .json({ error: { code: 'AMOUNT_MISMATCH', message: 'Amount does not match order total' } });
@@ -33,9 +33,9 @@ export class PaymentController {
 
       // Create payment record
       const result = await query(
-        `INSERT INTO payments (order_id, provider, amount_cents, currency, status)
+        `INSERT INTO payments (order_id, provider, amount_toman, currency, status)
          VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-        [orderId, provider || 'card_to_card', Number(amountCents), currency || order.currency, 'pending']
+        [orderId, provider || 'card_to_card', Number(amountToman), currency || order.currency, 'pending']
       );
 
       res.status(201).json({
@@ -43,7 +43,7 @@ export class PaymentController {
           paymentId: result.rows[0].id,
           providerReference: result.rows[0].provider_reference,
           status: result.rows[0].status,
-          amount: result.rows[0].amount_cents,
+          amount: result.rows[0].amount_toman,
           currency: result.rows[0].currency,
         },
       });
@@ -68,12 +68,12 @@ export class PaymentController {
             orderId: string;
             orderNumber: string;
             paymentId: string;
-            amountCents: number;
+            amountToman: number;
           };
 
       const outcome = await transaction<VerifyOutcome>(async (client) => {
         const paymentResult = await client.query(
-           `SELECT p.*, o.id as order_id, o.order_number, o.total_cents, o.user_id
+           `SELECT p.*, o.id as order_id, o.order_number, o.total_toman, o.user_id
            FROM payments p
            JOIN orders o ON p.order_id = o.id
            WHERE p.provider_reference = $1 OR p.id::text = $1
@@ -96,7 +96,7 @@ export class PaymentController {
         }
 
         // Verify amount matches
-        if (Number(callbackData.amount) !== Number(payment.amount_cents)) {
+        if (Number(callbackData.amount) !== Number(payment.amount_toman)) {
           return { kind: 'mismatch' };
         }
 
@@ -161,7 +161,7 @@ export class PaymentController {
           orderId: payment.order_id,
           orderNumber: payment.order_number,
           paymentId: payment.id,
-          amountCents: Number(payment.amount_cents),
+          amountToman: Number(payment.amount_toman),
         };
       });
 
@@ -208,7 +208,7 @@ export class PaymentController {
         entityType: 'payment',
         entityId: outcome.paymentId,
         oldValues: { status: 'pending' },
-        newValues: { status: 'paid', amount: outcome.amountCents },
+        newValues: { status: 'paid', amount: outcome.amountToman },
         ipAddress: req.ip ?? null,
       });
     } catch (error: any) {
@@ -236,7 +236,7 @@ export class PaymentController {
           orderNumber: row.order_number,
           provider: row.provider,
           providerReference: row.provider_reference,
-          amountCents: row.amount_cents,
+          amountToman: row.amount_toman,
           currency: row.currency,
           status: row.status,
           callbackVerified: row.callback_verified,
@@ -449,4 +449,5 @@ export class PaymentController {
 }
 
 export const paymentController = new PaymentController();
+
 

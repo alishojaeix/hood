@@ -7,7 +7,7 @@
  * Transformations applied:
  * - Toman integers passed through unchanged (no divide by 100)
  * - Date → ISO 8601 string
- * - Field name alignment (categoryId → category, priceCents → price, etc.)
+ * - Field name alignment (categoryId → category, priceToman → price, etc.)
  * - Missing fields → safe defaults
  */
 
@@ -73,12 +73,12 @@ export function mapProductToApi(product: any): any {
     mainImage: product.mainImageUrl ?? product.main_image_url ?? '',
     gallery: Array.isArray(product.gallery) ? product.gallery : [],
     price:
-      (product.priceCents ?? product.price_cents) != null
-        ? Number(product.priceCents ?? product.price_cents)
+      (product.priceToman ?? product.price_toman) != null
+        ? Number(product.priceToman ?? product.price_toman)
         : 0,
     discountPrice:
-      (product.discountPriceCents ?? product.discount_price_cents) != null
-        ? Number(product.discountPriceCents ?? product.discount_price_cents)
+      (product.discountPriceToman ?? product.discount_price_toman) != null
+        ? Number(product.discountPriceToman ?? product.discount_price_toman)
         : null,
     stock: product.stock ?? 0,
     status: product.status ?? 'draft',
@@ -116,8 +116,8 @@ export function mapOrderToApi(order: any): any {
     productName: order.productName ?? order.product_name ?? '',
     quantity: order.quantity ?? order.itemCount ?? order.item_count ?? 0,
     amount:
-      (order.totalCents ?? order.total_cents) != null
-        ? Number(order.totalCents ?? order.total_cents)
+      (order.totalToman ?? order.total_toman) != null
+        ? Number(order.totalToman ?? order.total_toman)
         : 0,
     date: createdIso ? createdIso.slice(0, 10) : '',
     time: createdIso ? createdIso.slice(11, 19) : '',
@@ -140,7 +140,7 @@ export function mapOrderToApi(order: any): any {
 }
 
 export function mapCustomerToApi(customer: any): any {
-  const totalSpentCents = customer.totalSpentCents ?? customer.total_spent_cents;
+  const totalSpentToman = customer.totalSpentToman ?? customer.total_spent_toman;
   const lastOrderDate = customer.lastOrderDate ?? customer.last_order_date;
   const joinedDate = customer.joinedDate ?? customer.joined_date;
   return {
@@ -153,7 +153,7 @@ export function mapCustomerToApi(customer: any): any {
     phone: customer.phone ?? '',
     email: customer.email ?? '',
     orderCount: customer.orderCount ?? customer.order_count ?? 0,
-    totalSpent: totalSpentCents != null ? Number(totalSpentCents) : 0,
+    totalSpent: totalSpentToman != null ? Number(totalSpentToman) : 0,
     lastOrderDate: toIsoDate(lastOrderDate),
     joinedDate: toIsoDate(joinedDate),
     tier: customer.tier ?? '',
@@ -172,16 +172,16 @@ export function mapDiscountToApi(discount: any): any {
     code: discount.code ?? '',
     type: discount.type ?? 'percentage',
     value:
-      (discount.valueCents ?? discount.value_cents) != null
-        ? Number(discount.valueCents ?? discount.value_cents)
+      (discount.valueToman ?? discount.value_toman) != null
+        ? Number(discount.valueToman ?? discount.value_toman)
         : 0,
     minPurchase:
-      (discount.minPurchaseCents ?? discount.min_purchase_cents) != null
-        ? Number(discount.minPurchaseCents ?? discount.min_purchase_cents)
+      (discount.minPurchaseToman ?? discount.min_purchase_toman) != null
+        ? Number(discount.minPurchaseToman ?? discount.min_purchase_toman)
         : 0,
     maxDiscount:
-      (discount.maxDiscountCents ?? discount.max_discount_cents) != null
-        ? Number(discount.maxDiscountCents ?? discount.max_discount_cents)
+      (discount.maxDiscountToman ?? discount.max_discount_toman) != null
+        ? Number(discount.maxDiscountToman ?? discount.max_discount_toman)
         : null,
     startDate: toIsoDate(startDate),
     endDate: toIsoDate(endDate),
@@ -271,4 +271,5 @@ export function mapCategoryToApi(category: any): any {
     updatedAt: toIsoString(updatedAt),
   };
 }
+
 

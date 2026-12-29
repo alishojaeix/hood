@@ -99,11 +99,11 @@ describe('POST /api/products — product creation (real database)', () => {
     expect(res.body.data.category).toBe(categoryId);
 
     const row = await query(
-      'SELECT price_cents, discount_price_cents, status, is_new FROM products WHERE slug = $1',
+      'SELECT price_toman, discount_price_toman, status, is_new FROM products WHERE slug = $1',
       [TEST_SLUG],
     );
-    expect(Number(row.rows[0].price_cents)).toBe(30000000);
-    expect(row.rows[0].discount_price_cents).toBeNull();
+    expect(Number(row.rows[0].price_toman)).toBe(30000000);
+    expect(row.rows[0].discount_price_toman).toBeNull();
   });
 
   it('rejects a missing name with a field-level error', async () => {
@@ -176,4 +176,5 @@ describe('POST /api/products — product creation (real database)', () => {
     expect(second.body.error.fields.some((f: { field: string }) => f.field === 'sku')).toBe(true);
   });
 });
+
 

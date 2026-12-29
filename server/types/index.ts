@@ -77,7 +77,7 @@ export interface Customer {
   tier?: string;
   status: 'active' | 'needs_approval' | 'blocked';
   orderCount: number;
-  totalSpentCents: number;
+  totalSpentToman: number;
   lastOrderDate?: Date;
   joinedDate: Date;
   adminNote?: string;
@@ -93,8 +93,8 @@ export interface Product {
   sku: string;
   shortDescription?: string;
   fullDescription?: string;
-  priceCents: number;
-  discountPriceCents?: number;
+  priceToman: number;
+  discountPriceToman?: number;
   stock: number;
   status: 'published' | 'draft' | 'out_of_stock';
   featured: boolean;
@@ -119,9 +119,9 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   customerAddress: string;
-  subtotalCents: number;
-  discountCents: number;
-  totalCents: number;
+  subtotalToman: number;
+  discountToman: number;
+  totalToman: number;
   currency: string;
   paymentStatus: 'pending' | 'pending_receipt' | 'paid';
   orderStatus: 'reviewing' | 'completed' | 'suspended' | 'cancelled';
@@ -146,5 +146,6 @@ export interface CustomerPurchase {
   orderId: string;
   createdAt: Date;
 }
+
 
 

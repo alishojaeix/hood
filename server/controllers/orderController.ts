@@ -73,7 +73,7 @@ interface OrderItemInput {
   productModel: string | null;
   productSku: string | null;
   quantity: number;
-  unitPriceCents: number;
+  unitPriceToman: number;
   snapshot: unknown;
 }
 
@@ -88,11 +88,11 @@ function extractOrderItems(body: Record<string, any>): OrderItemInput[] {
       );
       if (!productName) continue;
       const quantityRaw = pickDefined(item, ['quantity', 'qty']);
-      const unitPriceCentsRaw = pickDefined(item, ['unitPriceCents', 'unit_price_cents']);
+      const unitPriceTomanRaw = pickDefined(item, ['unitPriceToman', 'unit_price_toman']);
       const unitPriceRaw = pickDefined(item, ['unitPrice', 'unit_price']);
-      const unitPriceCents =
-        unitPriceCentsRaw !== undefined
-          ? toIntegerToman(unitPriceCentsRaw)
+      const unitPriceToman =
+        unitPriceTomanRaw !== undefined
+          ? toIntegerToman(unitPriceTomanRaw)
           : unitPriceRaw !== undefined
             ? toIntegerToman(unitPriceRaw)
             : 0;
@@ -105,7 +105,7 @@ function extractOrderItems(body: Record<string, any>): OrderItemInput[] {
         productModel: toOptionalString(pickDefined(item, ['productModel', 'product_model', 'model'])),
         productSku: toOptionalString(pickDefined(item, ['productSku', 'product_sku', 'sku'])),
         quantity: quantityRaw as number,
-        unitPriceCents,
+        unitPriceToman,
         snapshot: item,
       });
     }
@@ -123,7 +123,7 @@ function extractOrderItems(body: Record<string, any>): OrderItemInput[] {
         productModel: null,
         productSku: null,
         quantity: quantityRaw as number,
-        unitPriceCents: 0,
+        unitPriceToman: 0,
         snapshot: null,
       });
     }
@@ -406,12 +406,12 @@ export class OrderController {
         return;
       }
 
-      // Discount security: never trust client-supplied discountCents.
+      // Discount security: never trust client-supplied discountToman.
       // No server-authoritative discount mechanism is applied during public
       // order creation (the discount_codes table exists but is not wired into
       // checkout), so discount is always zero. This prevents clients from
       // fabricating discounts that reduce the order total below the subtotal.
-      const discountCents = 0;
+      const discountToman = 0;
 
       // Extract items without coercing quantities or trusting client prices.
       const items = extractOrderItems(body);
@@ -468,22 +468,22 @@ export class OrderController {
       }
 
       // Server-authoritative pricing: every product must resolve to a
-      // published database record. Client-supplied unitPriceCents is never
+      // published database record. Client-supplied unitPriceToman is never
       // used as a fallback. Unknown, missing, or unpublished products reject
       // the entire order before any database writes occur.
       const productIds = items.filter((item) => item.productId).map((item) => item.productId);
       const productRecords = new Map<
         string,
-        { priceCents: number; status: string }
+        { priceToman: number; status: string }
       >();
       if (productIds.length > 0) {
         const result = await query(
-          'SELECT id, price_cents, status FROM products WHERE id = ANY($1::uuid[])',
+          'SELECT id, price_toman, status FROM products WHERE id = ANY($1::uuid[])',
           [productIds]
         );
         for (const row of result.rows) {
           productRecords.set(row.id, {
-            priceCents: Number(row.price_cents),
+            priceToman: Number(row.price_toman),
             status: row.status,
           });
         }
@@ -518,7 +518,7 @@ export class OrderController {
           });
           return;
         }
-        item.unitPriceCents = product.priceCents;
+        item.unitPriceToman = product.priceToman;
       }
 
       // Purchase entitlement check: reject if the user already owns a successful
@@ -544,13 +544,13 @@ export class OrderController {
         return;
       }
 
-      let authoritativeSubtotalCents = 0;
+      let authoritativeSubtotalToman = 0;
       for (const item of items) {
-        authoritativeSubtotalCents += item.unitPriceCents * item.quantity;
+        authoritativeSubtotalToman += item.unitPriceToman * item.quantity;
       }
-      const subtotalCents = Math.max(0, authoritativeSubtotalCents);
+      const subtotalToman = Math.max(0, authoritativeSubtotalToman);
       // Discount is always zero; total equals the authoritative subtotal.
-      const totalCents = subtotalCents;
+      const totalToman = subtotalToman;
       const combinedProductNames = items.map((item) => item.productName).join(' + ');
       const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -601,7 +601,7 @@ export class OrderController {
           } else {
             const insertedCustomer = await client.query(
               `INSERT INTO customers
-                (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date)
+                (name, phone, email, tier, status, order_count, total_spent_toman, last_order_date)
                VALUES ($1, $2, $3, $4, 'active', 0, 0, CURRENT_TIMESTAMP)
                RETURNING id`,
               [customerName, customerPhone, authenticatedEmail, null]
@@ -621,19 +621,19 @@ export class OrderController {
                SET name = COALESCE(NULLIF($2, ''), name),
                    email = COALESCE($3, email),
                    order_count = order_count + 1,
-                   total_spent_cents = total_spent_cents + $4,
+                   total_spent_toman = total_spent_toman + $4,
                    last_order_date = CURRENT_TIMESTAMP,
                    updated_at = CURRENT_TIMESTAMP
                WHERE id = $1`,
-              [customerId, customerName, customerEmail, totalCents]
+              [customerId, customerName, customerEmail, totalToman]
             );
           } else {
             const insertedCustomer = await client.query(
               `INSERT INTO customers
-                (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date)
+                (name, phone, email, tier, status, order_count, total_spent_toman, last_order_date)
                VALUES ($1, $2, $3, $4, 'active', 1, $5, CURRENT_TIMESTAMP)
                RETURNING id`,
-              [customerName, customerPhone, customerEmail, null, totalCents]
+              [customerName, customerPhone, customerEmail, null, totalToman]
             );
             customerId = insertedCustomer.rows[0].id;
           }
@@ -642,7 +642,7 @@ export class OrderController {
         const insertedOrder = await client.query(
           `INSERT INTO orders
             (order_number, user_id, customer_id, customer_name, customer_phone, customer_address,
-             subtotal_cents, discount_cents, total_cents, currency, payment_status, order_status,
+             subtotal_toman, discount_toman, total_toman, currency, payment_status, order_status,
              shipping_status, payment_method, shipping_method, tracking_number, destination_card,
              receipt_file_name, receipt_preview_url, admin_note, idempotency_key)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
@@ -654,9 +654,9 @@ export class OrderController {
             customerName,
             customerPhone,
             customerAddress,
-            subtotalCents,
-            discountCents,
-            totalCents,
+            subtotalToman,
+            discountToman,
+            totalToman,
             currency,
             paymentStatus,
             orderStatus,
@@ -676,7 +676,7 @@ export class OrderController {
         for (const item of items) {
           await client.query(
             `INSERT INTO order_items
-              (order_id, product_id, product_name, product_model, product_sku, quantity, unit_price_cents, snapshot_data)
+              (order_id, product_id, product_name, product_model, product_sku, quantity, unit_price_toman, snapshot_data)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
             [
               createdOrder.id,
@@ -685,7 +685,7 @@ export class OrderController {
               item.productModel,
               item.productSku,
               item.quantity,
-              item.unitPriceCents,
+              item.unitPriceToman,
               item.snapshot ? JSON.stringify(item.snapshot) : null,
             ]
           );
@@ -700,7 +700,7 @@ export class OrderController {
         entityType: 'order',
         entityId: orderRow.id,
         oldValues: null,
-        newValues: { orderNumber, totalCents },
+        newValues: { orderNumber, totalToman },
         ipAddress: req.ip ?? null,
       });
 
@@ -718,4 +718,5 @@ export class OrderController {
 }
 
 export const orderController = new OrderController();
+
 

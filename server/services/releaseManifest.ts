@@ -52,8 +52,8 @@ export interface ManifestProduct {
   slug: string;
   shortDescription: string | null;
   fullDescription: string | null;
-  priceCents: number;
-  discountPriceCents: number | null;
+  priceToman: number;
+  discountPriceToman: number | null;
   stock: number;
   status: string;
   featured: boolean;
@@ -145,10 +145,10 @@ export function computeContentHash(manifest: ReleaseManifest): string {
 }
 
 function mapProduct(row: Record<string, unknown>): ManifestProduct {
-  const priceCents = parseToman(row.priceCents ?? row.price_cents);
-  const discountPriceCents = parseToman(row.discountPriceCents ?? row.discount_price_cents);
-  if (priceCents === null) {
-    throw new ManifestError('INVALID_PRICE', 'Product price_cents must be a positive integer.');
+  const priceToman = parseToman(row.priceCents ?? row.priceToman ?? row.price_toman);
+  const discountPriceToman = parseToman(row.discountPriceCents ?? row.discountPriceToman ?? row.discount_price_toman);
+  if (priceToman === null) {
+    throw new ManifestError('INVALID_PRICE', 'Product price_toman must be a positive integer.');
   }
   return {
     id: String(row.id ?? ''),
@@ -159,8 +159,8 @@ function mapProduct(row: Record<string, unknown>): ManifestProduct {
     slug: String(row.slug ?? ''),
     shortDescription: (row.shortDescription ?? row.short_description ?? null) as string | null,
     fullDescription: (row.fullDescription ?? row.full_description ?? null) as string | null,
-    priceCents,
-    discountPriceCents,
+    priceToman,
+    discountPriceToman,
     stock: Number(row.stock ?? 0) || 0,
     status: String(row.status ?? 'draft'),
     featured: Boolean(row.featured),
@@ -245,14 +245,14 @@ export function validateManifestStructure(manifest: ReleaseManifest): FieldError
   if (!product.name) errors.push({ field: 'product.name', code: 'REQUIRED', message: 'Product name is required.' });
   if (!product.sku) errors.push({ field: 'product.sku', code: 'REQUIRED', message: 'Product SKU is required.' });
   if (!product.slug) errors.push({ field: 'product.slug', code: 'REQUIRED', message: 'Product slug is required.' });
-  if (product.priceCents === null || product.priceCents <= 0) {
-    errors.push({ field: 'product.priceCents', code: 'INVALID_PRICE', message: 'Product price must be a positive integer.' });
+  if (product.priceToman === null || product.priceToman <= 0) {
+    errors.push({ field: 'product.priceToman', code: 'INVALID_PRICE', message: 'Product price must be a positive integer.' });
   }
-  if (product.priceCents !== null && product.priceCents > SAFE_MAX) {
-    errors.push({ field: 'product.priceCents', code: 'PRICE_TOO_LARGE', message: 'Product price exceeds the supported range.' });
+  if (product.priceToman !== null && product.priceToman > SAFE_MAX) {
+    errors.push({ field: 'product.priceToman', code: 'PRICE_TOO_LARGE', message: 'Product price exceeds the supported range.' });
   }
-  if (product.discountPriceCents !== null && product.discountPriceCents > SAFE_MAX) {
-    errors.push({ field: 'product.discountPriceCents', code: 'PRICE_TOO_LARGE', message: 'Discount price exceeds the supported range.' });
+  if (product.discountPriceToman !== null && product.discountPriceToman > SAFE_MAX) {
+    errors.push({ field: 'product.discountPriceToman', code: 'PRICE_TOO_LARGE', message: 'Discount price exceeds the supported range.' });
   }
   if (!VALID_STATUSES.has(product.status)) {
     errors.push({ field: 'product.status', code: 'INVALID_STATUS', message: 'Product status is not valid.' });
@@ -421,4 +421,5 @@ export async function generateManifest(productId: string, options: GenerateManif
 export function releasesRoot(): string {
   return RELEASES_ROOT;
 }
+
 

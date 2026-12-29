@@ -284,7 +284,7 @@ describe('computeContentHash — stability and self-exclusion', () => {
   const baseManifest = {
     schema_version: 1,
     release: { version: '1.0.0', sku: SKU, slug: SLUG, createdAt: '2026-01-01T00:00:00.000Z', contentHash: null },
-    product: { name: 'x', sku: SKU, slug: SLUG, priceCents: 30000000, status: 'draft' },
+    product: { name: 'x', sku: SKU, slug: SLUG, priceToman: 30000000, status: 'draft' },
     media: [],
     storage: { driver: 'local', publicBucket: 'hood-public-media', privateBucket: 'hood-private-media' },
   } as unknown as ReleaseManifest;
@@ -310,7 +310,7 @@ describe('buildManifest — structure', () => {
   it('builds a manifest with schema version, release, product, media and storage', () => {
     const storage = { driver: 'local' as const, publicBucket: 'hood-public-media', privateBucket: 'hood-private-media' };
     const manifest = buildManifest(
-      { id: 'p1', name: 'Test', sku: SKU, slug: SLUG, price_cents: '30000000', status: 'draft' },
+      { id: 'p1', name: 'Test', sku: SKU, slug: SLUG, priceToman: '30000000', status: 'draft' },
       [],
       VERSION,
       storage,
@@ -322,7 +322,7 @@ describe('buildManifest — structure', () => {
     expect(typeof manifest.release.createdAt).toBe('string');
     expect(typeof manifest.release.contentHash).toBe('string');
     expect(manifest.release.contentHash).toHaveLength(64);
-    expect(manifest.product.priceCents).toBe(30000000);
+    expect(manifest.product.priceToman).toBe(30000000);
     expect(manifest.product.sku).toBe(SKU);
     expect(manifest.product.slug).toBe(SLUG);
     expect(manifest.storage.driver).toBe('local');
@@ -345,7 +345,7 @@ describe('validateManifestStructure — field-level validation', () => {
     return {
       schema_version: 1,
       release: { version: '1.0.0', sku: SKU, slug: SLUG, createdAt: '2026-01-01T00:00:00.000Z', contentHash: 'a'.repeat(64) },
-      product: { id: 'p1', categoryId: null, name: 'Test', model: 'M', sku: SKU, slug: SLUG, shortDescription: null, fullDescription: null, priceCents: 30000000, discountPriceCents: null, stock: 1, status: 'draft', featured: false, bestseller: false, isNew: false, salesCount: 0, telegramLink: null, seoTitle: null, metaDescription: null, mainImageUrl: null, mainImageAlt: null, livePreviewUrl: null },
+      product: { id: 'p1', categoryId: null, name: 'Test', model: 'M', sku: SKU, slug: SLUG, shortDescription: null, fullDescription: null, priceToman: 30000000, discountPriceToman: null, stock: 1, status: 'draft', featured: false, bestseller: false, isNew: false, salesCount: 0, telegramLink: null, seoTitle: null, metaDescription: null, mainImageUrl: null, mainImageAlt: null, livePreviewUrl: null },
       media: [],
       storage,
       ...overrides,
@@ -367,13 +367,13 @@ describe('validateManifestStructure — field-level validation', () => {
   });
 
   it('reports an invalid price', () => {
-    const errors = validateManifestStructure(manifestWith({ product: { ...manifestWith().product, priceCents: 0 } }));
-    expect(errors.some((e) => e.field === 'product.priceCents' && e.code === 'INVALID_PRICE')).toBe(true);
+    const errors = validateManifestStructure(manifestWith({ product: { ...manifestWith().product, priceToman: 0 } }));
+    expect(errors.some((e) => e.field === 'product.priceToman' && e.code === 'INVALID_PRICE')).toBe(true);
   });
 
   it('rejects a price exceeding the safe integer range', () => {
-    const errors = validateManifestStructure(manifestWith({ product: { ...manifestWith().product, priceCents: 9007199254740993 } }));
-    expect(errors.some((e) => e.field === 'product.priceCents')).toBe(true);
+    const errors = validateManifestStructure(manifestWith({ product: { ...manifestWith().product, priceToman: 9007199254740993 } }));
+    expect(errors.some((e) => e.field === 'product.priceToman')).toBe(true);
   });
 
   it('reports missing product name', () => {
@@ -424,7 +424,7 @@ describe('generateManifest — local product release', () => {
     expect(manifest.schema_version).toBe(1);
     expect(manifest.release.sku).toBe(SKU);
     expect(manifest.release.slug).toBe(SLUG);
-    expect(manifest.product.priceCents).toBe(30000000);
+    expect(manifest.product.priceToman).toBe(30000000);
     expect(manifest.product.sku).toBe(SKU);
     expect(manifest.product.slug).toBe(SLUG);
     expect(typeof manifest.release.contentHash).toBe('string');
@@ -454,9 +454,9 @@ describe('generateManifest — local product release', () => {
       size_bytes: pngBuffer().length, checksum: sha256Hex(pngBuffer()), display_order: 0,
     });
     const manifest = await generateManifest(productId, { version: '2.0.0', outputDir: TEST_DIR });
-    expect(manifest.product.priceCents).toBe(30000000);
+    expect(manifest.product.priceToman).toBe(30000000);
     const roundTrip = JSON.parse(JSON.stringify(manifest));
-    expect(roundTrip.product.priceCents).toBe(30000000);
+    expect(roundTrip.product.priceToman).toBe(30000000);
   });
 
   it('blocks release when a referenced media file is missing', async () => {
@@ -591,4 +591,6 @@ describe('generateManifest — local product release', () => {
     expect(imageItem!.bucket).toBe('hood-public-media');
   });
 });
+
+
 

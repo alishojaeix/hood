@@ -49,7 +49,7 @@ async function insertProduct(): Promise<void> {
   await query(
     `INSERT INTO products
        (id, category_id, name, model, sku, slug, short_description, full_description,
-        price_cents, discount_price_cents, stock, status, featured, bestseller, is_new,
+        price_toman, discount_price_toman, stock, status, featured, bestseller, is_new,
         sales_count, seo_title, meta_description, telegram_link, main_image_url, main_image_alt)
      VALUES
        ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
@@ -111,7 +111,7 @@ async function insertUser(email: string, role: string): Promise<string> {
 
 async function insertCustomer(email: string, name: string, phone: string): Promise<string> {
   const result = await query(
-    `INSERT INTO customers (name, phone, email, tier, status, order_count, total_spent_cents, last_order_date, joined_date)
+    `INSERT INTO customers (name, phone, email, tier, status, order_count, total_spent_toman, last_order_date, joined_date)
      VALUES ($1, $2, $3, $4, 'active', 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
      RETURNING id`,
     [name, phone, email, null],
@@ -174,7 +174,7 @@ async function createOrderAndPay(token: string, appInstance: Application, port: 
           productModel: 'Premium Template',
           productSku: 'HOOD-PHASE6-TEST-001',
           quantity: 1,
-          unitPriceCents: 3000000000,
+          unitPriceToman: 3000000000,
           snapshotData: null,
         },
       ],
@@ -430,4 +430,5 @@ describe('Download Security (Phase 6)', () => {
     expect(res.status).toBe(401);
   });
 });
+
 
