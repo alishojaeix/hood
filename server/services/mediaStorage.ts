@@ -245,7 +245,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
         ...supabaseHeaders(),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ objectName: storagePath }),
     }
   );
   const body = (await res.json()) as {
