@@ -258,6 +258,10 @@ async function supabaseDelete(bucket: string, storagePath: string): Promise<void
 async function supabaseSignUpload(bucket: string, storagePath: string, mimeType: string): Promise<SignedUploadUrl> {
   const cfg = getMediaConfig();
   const encodedBucket = encodeURIComponent(bucket);
+  // Encoded per-segment so object keys containing spaces or special characters
+  // produce a valid storage path; the encoded path is the exact path the client
+  // must PUT to and that completeUpload later verifies against.
+  const encodedPath = storagePath.split('/').map(encodeURIComponent).join('/');
   // Ensure buckets exist on a best-effort basis. Bucket inspection/creation may
   // fail if the service-role key lacks bucket-management permissions, but the
   // buckets may already exist and sign-upload may still succeed.
@@ -269,23 +273,38 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
     );
   }
   const res = await supabaseFetch(
-    `${cfg.supabaseUrl}/storage/v1/object/sign-upload?bucket=${encodedBucket}`,
+    `${cfg.supabaseUrl}/storage/v1/object/upload/sign/${encodedBucket}/${encodedPath}`,
     {
       method: 'POST',
       headers: {
         ...supabaseHeaders(),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ objectName: storagePath }),
+      body: JSON.stringify({ contentType: mimeType }),
     }
   );
-  const body = (await res.json()) as {
+  let body: {
     signedUrl?: string;
     token?: string;
     method?: string;
     headers?: Record<string, string>;
     fields?: Record<string, string>;
   };
+  try {
+    body = (await res.json()) as {
+      signedUrl?: string;
+      token?: string;
+      method?: string;
+      headers?: Record<string, string>;
+      fields?: Record<string, string>;
+    };
+  } catch {
+    throw new StorageError(
+      'STORAGE_ERROR',
+      'Supabase sign-upload returned an invalid response',
+      502
+    );
+  }
   if (!body.signedUrl) {
     throw new StorageError(
       'STORAGE_ERROR',
@@ -296,7 +315,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
   return {
     url: body.signedUrl,
     method: (body.method === 'POST' ? 'POST' : 'PUT') as 'PUT' | 'POST',
-    headers: body.headers ?? {},
+    headers: { 'Content-Type': mimeType, ...(body.headers ?? {}) },
     fields: body.fields ?? {},
     storagePath,
     bucket,
