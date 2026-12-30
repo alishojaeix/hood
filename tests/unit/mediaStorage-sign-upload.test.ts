@@ -20,14 +20,20 @@ function bucketUrl(bucket: string): string {
 
 const SIGN_UPLOAD_PREFIX = `/storage/v1/object/upload/sign/${PUBLIC_BUCKET}/`;
 
+// Supabase returns a RELATIVE url like
+// /storage/v1/object/sign/<bucket>/<path>?token=<token>
 function signedUrlFor(objectPath: string): string {
-  return `${SUPABASE_URL}/storage/v1/object/upload/${PUBLIC_BUCKET}/${objectPath}?token=mocked-token`;
+  return `/storage/v1/object/sign/${PUBLIC_BUCKET}/${encodeURIComponent(objectPath)}?token=mocked-token`;
+}
+
+function absoluteUrlFor(objectPath: string): string {
+  return `${SUPABASE_URL}${signedUrlFor(objectPath)}`;
 }
 
 describe('supabase sign-upload endpoint (mediaStorage)', () => {
   const calls: CapturedCall[] = [];
   let signStatus = 200;
-  // 'success' = return a well-formed signedUrl for the requested object path.
+  // 'success' = return a well-formed relative url for the requested object path.
   let signBody: unknown = 'success';
 
   beforeEach(() => {
@@ -80,8 +86,7 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
           const responseStatus = signStatus;
           if (signBody === 'success') {
             responseBody = JSON.stringify({
-              signedUrl: signedUrlFor(objectPath),
-              token: 'mocked-token',
+              url: signedUrlFor(objectPath),
             });
           } else if (typeof signBody === 'string') {
             responseBody = signBody;
@@ -121,7 +126,7 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
     });
 
     expect(signed).not.toBeNull();
-    expect(signed!.url).toBe(signedUrlFor(STORAGE_PATH));
+    expect(signed!.url).toBe(absoluteUrlFor(STORAGE_PATH));
     expect(signed!.method).toBe('PUT');
     expect(signed!.headers['Content-Type']).toBe('image/webp');
     expect(signed!.storagePath).toBe(STORAGE_PATH);
@@ -144,13 +149,24 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
       ['image/png', 'products/prod-1/gallery_image/ccc.png'],
     ]) {
       const signed = await getSignedUploadUrl({ storagePath: path, mimeType: mime, mediaType: 'main_image' });
-      expect(signed!.url).toBe(signedUrlFor(path));
+      expect(signed!.url).toBe(absoluteUrlFor(path));
       expect(signed!.method).toBe('PUT');
       expect(signed!.headers['Content-Type']).toBe(mime);
       expect(signed!.storagePath).toBe(path);
     }
     const signedCalls = calls.filter((c) => c.method === 'POST' && c.url.includes('/object/upload/sign/'));
     expect(signedCalls.pop()!.body).toEqual({ contentType: 'image/png' });
+  });
+
+  it('normalizes a relative Supabase URL into an absolute URL preserving the token', async () => {
+    const signed = await getSignedUploadUrl({
+      storagePath: STORAGE_PATH,
+      mimeType: 'image/png',
+      mediaType: 'main_image',
+    });
+    expect(signed!.url).toContain(SUPABASE_URL);
+    expect(signed!.url).toContain('token=mocked-token');
+    expect(signed!.url).toContain(`/storage/v1/object/sign/${PUBLIC_BUCKET}/`);
   });
 
   it('returns the signed URL and token without leaking the service-role key to the client', async () => {
@@ -164,6 +180,37 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
     expect(signed!.headers.Authorization).toBeUndefined();
   });
 
+  it('selects the public bucket for image media types', async () => {
+    const signed = await getSignedUploadUrl({
+      storagePath: STORAGE_PATH,
+      mimeType: 'image/webp',
+      mediaType: 'gallery_image',
+    });
+    expect(signed!.bucket).toBe(PUBLIC_BUCKET);
+    expect(signed!.url).toContain(PUBLIC_BUCKET);
+  });
+
+  it('propagates an upstream 400 as a StorageError (502)', async () => {
+    signStatus = 400;
+    await expect(
+      getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
+    ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
+  });
+
+  it('propagates an upstream 401 as a StorageError (502)', async () => {
+    signStatus = 401;
+    await expect(
+      getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
+    ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
+  });
+
+  it('propagates an upstream 403 as a StorageError (502)', async () => {
+    signStatus = 403;
+    await expect(
+      getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
+    ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
+  });
+
   it('propagates an upstream 404 as a StorageError (502)', async () => {
     signStatus = 404;
     await expect(
@@ -171,9 +218,17 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
     ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
   });
 
-  it('throws StorageError when the signed response has no signedUrl', async () => {
+  it('throws StorageError when the signed response has no url field', async () => {
     signStatus = 200;
     signBody = { token: 'only-a-token' };
+    await expect(
+      getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
+    ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
+  });
+
+  it('throws StorageError when the url field is not a string', async () => {
+    signStatus = 200;
+    signBody = { url: 12345 };
     await expect(
       getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
     ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
@@ -185,6 +240,25 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
     await expect(
       getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
     ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
+  });
+
+  it('throws StorageError when the returned URL has an unexpected host', async () => {
+    signStatus = 200;
+    signBody = { url: 'https://evil.example.com/storage/v1/object/sign/bucket/path?token=tok' };
+    await expect(
+      getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
+    ).rejects.toMatchObject({ code: 'STORAGE_ERROR', statusCode: 502 });
+  });
+
+  it('throws StorageError on network failure', async () => {
+    const failingFetch = () => {
+      throw new TypeError('network error');
+    };
+    vi.stubGlobal('fetch', failingFetch as unknown as typeof fetch);
+    await expect(
+      getSignedUploadUrl({ storagePath: STORAGE_PATH, mimeType: 'image/webp', mediaType: 'gallery_image' })
+    ).rejects.toMatchObject({ code: 'STORAGE_UNAVAILABLE', statusCode: 503 });
+    vi.unstubAllGlobals();
   });
 
   it('does not log the service-role key or the upload token on failure', async () => {

@@ -284,7 +284,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
     }
   );
   let body: {
-    signedUrl?: string;
+    url?: string;
     token?: string;
     method?: string;
     headers?: Record<string, string>;
@@ -292,7 +292,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
   };
   try {
     body = (await res.json()) as {
-      signedUrl?: string;
+      url?: string;
       token?: string;
       method?: string;
       headers?: Record<string, string>;
@@ -305,15 +305,46 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
       502
     );
   }
-  if (!body.signedUrl) {
+  if (!body.url || typeof body.url !== 'string') {
     throw new StorageError(
       'STORAGE_ERROR',
       'Supabase sign-upload did not return a signed URL',
       502
     );
   }
+  // Supabase returns a relative URL like
+  // /storage/v1/object/sign/<bucket>/<path>?token=<token>
+  // It must always start with /. If it doesn't, the response is invalid.
+  if (!body.url.startsWith('/')) {
+    throw new StorageError(
+      'STORAGE_ERROR',
+      'Supabase sign-upload returned an invalid URL',
+      502
+    );
+  }
+  const relativeUrl = body.url;
+  const absoluteUrl = `${cfg.supabaseUrl}${relativeUrl}`;
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(absoluteUrl);
+  } catch {
+    throw new StorageError(
+      'STORAGE_ERROR',
+      'Supabase sign-upload returned an invalid URL',
+      502
+    );
+  }
+  // Validate the URL host matches the configured Supabase project host to
+  // prevent redirect or host-substitution attacks.
+  if (parsedUrl.hostname !== new URL(cfg.supabaseUrl).hostname) {
+    throw new StorageError(
+      'STORAGE_ERROR',
+      'Supabase sign-upload returned a URL with an unexpected host',
+      502
+    );
+  }
   return {
-    url: body.signedUrl,
+    url: absoluteUrl,
     method: (body.method === 'POST' ? 'POST' : 'PUT') as 'PUT' | 'POST',
     headers: { 'Content-Type': mimeType, ...(body.headers ?? {}) },
     fields: body.fields ?? {},
