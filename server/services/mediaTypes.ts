@@ -16,12 +16,12 @@ export interface MediaTypeRule {
 
 export const MEDIA_RULES: Record<ProductMediaType, MediaTypeRule> = {
   main_image: {
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+    allowedMimeTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'],
     allowedExtensions: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
     labelFa: 'تصویر اصلی',
   },
   gallery_image: {
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+    allowedMimeTypes: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'],
     allowedExtensions: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
     labelFa: 'تصویر گالری',
   },
