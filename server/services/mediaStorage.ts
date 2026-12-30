@@ -172,16 +172,32 @@ export async function ensureSupabaseBucket(): Promise<void> {
   ];
 
   for (const bucket of buckets) {
-    const head = await fetch(
-      `${cfg.supabaseUrl}/storage/v1/bucket/${encodeURIComponent(bucket.id)}`,
-      { method: 'GET', headers: supabaseHeaders() },
-    );
+    let head: Response;
+    try {
+      head = await fetch(
+        `${cfg.supabaseUrl}/storage/v1/bucket/${encodeURIComponent(bucket.id)}`,
+        { method: 'GET', headers: supabaseHeaders() },
+      );
+    } catch (err: any) {
+      console.error(
+        `[storage] GET /storage/v1/bucket/${bucket.id} driver=supabase error=StorageError body=network error`,
+      );
+      throw new StorageError(
+        'STORAGE_UNAVAILABLE',
+        `Storage bucket inspection unreachable: ${err?.message ?? 'network error'}`,
+        503,
+      );
+    }
     if (head.ok) continue;
     if (head.status !== 404 && head.status !== 400) {
       const body = await head.text().catch(() => '');
+      const sanitizedBody = body.slice(0, 200);
+      console.error(
+        `[storage] GET /storage/v1/bucket/${bucket.id} status=${head.status} driver=supabase error=StorageError body=${sanitizedBody}`,
+      );
       throw new StorageError(
         'STORAGE_ERROR',
-        `Unable to inspect storage bucket ${bucket.id} (${head.status})${body ? `: ${body.slice(0, 200)}` : ''}`,
+        `Unable to inspect storage bucket ${bucket.id} (${head.status})${sanitizedBody ? `: ${sanitizedBody}` : ''}`,
         502,
       );
     }
