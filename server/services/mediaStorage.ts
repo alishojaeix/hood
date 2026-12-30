@@ -130,6 +130,7 @@ async function supabaseFetch(
   try {
     res = await fetch(url, init);
   } catch (err: any) {
+    console.error(`[storage] ${init.method} ${new URL(url).pathname} driver=supabase error=StorageError body=network error`);
     throw new StorageError(
       'STORAGE_UNAVAILABLE',
       `Storage service unreachable: ${err?.message ?? 'network error'}`,
@@ -138,9 +139,13 @@ async function supabaseFetch(
   }
   if (!res.ok && !allowStatuses.includes(res.status)) {
     const body = await res.text().catch(() => '');
+    const sanitizedBody = body.slice(0, 200);
+    console.error(
+      `[storage] ${init.method} ${new URL(url).pathname} status=${res.status} driver=supabase error=StorageError body=${sanitizedBody}`
+    );
     throw new StorageError(
       'STORAGE_ERROR',
-      `Storage request failed (${res.status})${body ? `: ${body.slice(0, 200)}` : ''}`,
+      `Storage request failed (${res.status})${sanitizedBody ? `: ${sanitizedBody}` : ''}`,
       502
     );
   }
@@ -237,6 +242,7 @@ async function supabaseDelete(bucket: string, storagePath: string): Promise<void
 async function supabaseSignUpload(bucket: string, storagePath: string, mimeType: string): Promise<SignedUploadUrl> {
   const cfg = getMediaConfig();
   const encodedBucket = encodeURIComponent(bucket);
+  await ensureSupabaseBucket();
   const res = await supabaseFetch(
     `${cfg.supabaseUrl}/storage/v1/object/sign-upload?bucket=${encodedBucket}`,
     {
@@ -245,7 +251,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
         ...supabaseHeaders(),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ objectName: storagePath }),
+      body: JSON.stringify({ objectName: storagePath, contentType: mimeType }),
     }
   );
   const body = (await res.json()) as {
