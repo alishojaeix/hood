@@ -258,7 +258,16 @@ async function supabaseDelete(bucket: string, storagePath: string): Promise<void
 async function supabaseSignUpload(bucket: string, storagePath: string, mimeType: string): Promise<SignedUploadUrl> {
   const cfg = getMediaConfig();
   const encodedBucket = encodeURIComponent(bucket);
-  await ensureSupabaseBucket();
+  // Ensure buckets exist on a best-effort basis. Bucket inspection/creation may
+  // fail if the service-role key lacks bucket-management permissions, but the
+  // buckets may already exist and sign-upload may still succeed.
+  try {
+    await ensureSupabaseBucket();
+  } catch (err: any) {
+    console.error(
+      `[storage] ensureSupabaseBucket failed driver=supabase error=${err instanceof StorageError ? err.code : 'unknown'} status=${err instanceof StorageError ? err.statusCode : 0}`,
+    );
+  }
   const res = await supabaseFetch(
     `${cfg.supabaseUrl}/storage/v1/object/sign-upload?bucket=${encodedBucket}`,
     {
@@ -267,7 +276,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
         ...supabaseHeaders(),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ objectName: storagePath, contentType: mimeType }),
+      body: JSON.stringify({ objectName: storagePath }),
     }
   );
   const body = (await res.json()) as {
