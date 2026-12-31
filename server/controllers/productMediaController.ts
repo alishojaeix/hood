@@ -611,8 +611,17 @@ export class ProductMediaController {
         checksum,
       });
 
-      // Best-effort deletion of the superseded object after DB commit.
-      await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath, existing.mediaType);
+      if (!updated) {
+        // DB update failed. Clean up the new file to prevent orphaned storage objects.
+        await mediaStorage.deleteObject(stored.driver, stored.storagePath, mediaType).catch(() => {});
+        fail(res, 500, 'DATABASE_REPLACE_FAILED', 'خطا در به‌روزرسانی اطلاعات فایل.');
+        return;
+      }
+
+      // Successful DB commit. Clean up the old file.
+      await mediaStorage.deleteObject(existing.storageDriver, existing.storagePath, existing.mediaType).catch((err) => {
+        console.error(`[media] Failed to delete superseded object ${existing.storagePath}:`, err);
+      });
 
       await auditService.log({
         actorId: req.user?.id ?? null,
@@ -625,7 +634,7 @@ export class ProductMediaController {
       });
 
       await syncLegacyProductImages(productId);
-      res.status(200).json({ data: updated ? mapMediaToApi(updated) : null });
+      res.status(200).json({ data: mapMediaToApi(updated) });
     } catch (error: any) {
       if (error instanceof StorageError) {
         fail(res, error.statusCode, error.code, 'ط°ط®غŒط±ظ‡â€Œط³ط§ط²غŒ ظپط§غŒظ„ ط¯ط± ط­ط§ظ„ ط­ط§ط¶ط± ط¯ط± ط¯ط³طھط±ط³ ظ†غŒط³طھ. ظ„ط·ظپط§ظ‹ ط¨ط¹ط¯ط§ظ‹ طھظ„ط§ط´ ع©ظ†غŒط¯.');

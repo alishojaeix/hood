@@ -294,7 +294,11 @@ function putFileToUrl(
       }
       reject(new Error(`بارگذاری مستقیم ناموفق بود (${xhr.status})`));
     };
-    xhr.onerror = () => reject(new Error('ارتباط با ذخیره‌سازی برقرار نشد.'));
+    xhr.onerror = () => {
+      // Differentiate network-level failures from successful HTTP requests.
+      const status = xhr.status;
+      reject(new Error(`ارتباط با ذخیره‌سازی برقرار نشد (Status: ${status}).`));
+    };
     xhr.send(file);
   });
 }

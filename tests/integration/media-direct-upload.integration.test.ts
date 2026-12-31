@@ -1,9 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { validateZipBuffer } from '../../server/services/zipIntegrity.js';
 
+let app: any;
+
 const SESSION_SECRET = 'test-secret-key-for-testing-only';
+beforeAll(() => {
+  app = createApp();
+});
 const PRODUCT_ID = '11111111-1111-1111-1111-111111111111';
 
 const zipBuffer = Buffer.from('PK\x05\x06' + Buffer.alloc(18));
@@ -89,7 +94,6 @@ vi.mock('../../server/utils/db.js', () => ({
 
 import { createApp } from '../../server/index.js';
 
-const app = createApp();
 
 function token(role = 'super_admin', email = 'admin@example.com', id = 'admin-1') {
   return jwt.sign({ id, email, role, sessionVersion: 1 }, SESSION_SECRET, { expiresIn: '1h' });
