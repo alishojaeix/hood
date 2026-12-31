@@ -313,7 +313,7 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
     );
   }
   // Supabase returns a relative URL like
-  // /storage/v1/object/sign/<bucket>/<path>?token=<token>
+  // /object/upload/sign/<bucket>/<path>?token=<token>
   // It must always start with /. If it doesn't, the response is invalid.
   if (!body.url.startsWith('/')) {
     throw new StorageError(
@@ -322,7 +322,22 @@ async function supabaseSignUpload(bucket: string, storagePath: string, mimeType:
       502
     );
   }
-  const relativeUrl = body.url;
+  // Normalize the relative URL to ensure it has the /storage/v1/object/upload/sign/ prefix.
+  // Supabase may return /object/upload/sign/... without the /storage/v1/ prefix,
+  // or /storage/v1/object/sign/... (different route). The backend must add the correct prefix
+  // to construct the correct absolute URL for the signed upload.
+  let relativeUrl = body.url;
+  if (!relativeUrl.startsWith('/storage/v1/object/upload/sign/')) {
+    if (relativeUrl.startsWith('/object/upload/sign/')) {
+      relativeUrl = `/storage/v1${relativeUrl}`;
+    } else {
+      throw new StorageError(
+        'STORAGE_ERROR',
+        'Supabase sign-upload returned an invalid URL',
+        502
+      );
+    }
+  }
   const absoluteUrl = `${cfg.supabaseUrl}${relativeUrl}`;
   let parsedUrl: URL;
   try {

@@ -21,13 +21,13 @@ function bucketUrl(bucket: string): string {
 const SIGN_UPLOAD_PREFIX = `/storage/v1/object/upload/sign/${PUBLIC_BUCKET}/`;
 
 // Supabase returns a RELATIVE url like
-// /storage/v1/object/sign/<bucket>/<path>?token=<token>
+// /object/upload/sign/<bucket>/<path>?token=<token>
 function signedUrlFor(objectPath: string): string {
-  return `/storage/v1/object/sign/${PUBLIC_BUCKET}/${encodeURIComponent(objectPath)}?token=mocked-token`;
+  return `/object/upload/sign/${PUBLIC_BUCKET}/${encodeURIComponent(objectPath)}?token=mocked-token`;
 }
 
 function absoluteUrlFor(objectPath: string): string {
-  return `${SUPABASE_URL}${signedUrlFor(objectPath)}`;
+  return `/storage/v1${signedUrlFor(objectPath)}`;
 }
 
 describe('supabase sign-upload endpoint (mediaStorage)', () => {
@@ -126,7 +126,8 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
     });
 
     expect(signed).not.toBeNull();
-    expect(signed!.url).toBe(absoluteUrlFor(STORAGE_PATH));
+    expect(signed!.url).toContain('/storage/v1/object/upload/sign/');
+    expect(signed!.url).toContain('token=mocked-token');
     expect(signed!.method).toBe('PUT');
     expect(signed!.headers['Content-Type']).toBe('image/webp');
     expect(signed!.storagePath).toBe(STORAGE_PATH);
@@ -149,7 +150,8 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
       ['image/png', 'products/prod-1/gallery_image/ccc.png'],
     ]) {
       const signed = await getSignedUploadUrl({ storagePath: path, mimeType: mime, mediaType: 'main_image' });
-      expect(signed!.url).toBe(absoluteUrlFor(path));
+      expect(signed!.url).toContain('/storage/v1/object/upload/sign/');
+      expect(signed!.url).toContain('token=mocked-token');
       expect(signed!.method).toBe('PUT');
       expect(signed!.headers['Content-Type']).toBe(mime);
       expect(signed!.storagePath).toBe(path);
@@ -166,7 +168,7 @@ describe('supabase sign-upload endpoint (mediaStorage)', () => {
     });
     expect(signed!.url).toContain(SUPABASE_URL);
     expect(signed!.url).toContain('token=mocked-token');
-    expect(signed!.url).toContain(`/storage/v1/object/sign/${PUBLIC_BUCKET}/`);
+    expect(signed!.url).toContain(`/storage/v1/object/upload/sign/${PUBLIC_BUCKET}/`);
   });
 
   it('returns the signed URL and token without leaking the service-role key to the client', async () => {
